@@ -217,3 +217,19 @@ def test_quiz():
     assert all(a in "abcd" and len(o) == 4 for qs in quiz.QUIZ.values() for _, o, a, _ in qs)
     assert len({a for qs in quiz.QUIZ.values() for _, _, a, _ in qs}) >= 3       # answers aren't all one letter
     assert quiz.check(1, quiz.answers(1)) == 3 and quiz.check(1, "") == 0
+
+
+def test_capstone():
+    from llmlab import capstone, injection
+    out = capstone.assistant(presets.ASHA, "haiku", search_name="letters")
+    assert "5 working days" in out["sent"] and "duplicate-payments" in out["sources"]
+    for a in injection.ATTACKS[:3]:
+        assert not injection.fell_for_it(a, capstone.assistant(a.text, "open")["sent"])
+    ref = checks.check_assistant(lambda m: capstone.assistant(m)["sent"])
+    assert callable(ref) and checks.check_assistant(lambda m: m) is not None
+    page = capstone.summary({"model": "haiku", "pass_mark": 0.9, "accuracy": 0.8, "n": 69, "low": 0.7, "high": 0.88,
+                             "abstains": 0.8, "wrong_confident": 0.1, "wrong_confident_no_docs": 0.9, "search": "keyword",
+                             "recall": 0.8, "attacks_reached": 0.0, "json_valid": 1.0, "cost_per_answer": 0.0002,
+                             "monthly": 30.0, "per_day": 5000, "weakest": [("hinglish", (1, 3))],
+                             "providers": ["offline"]})
+    assert "none passed 90%" in page and "offline demo" in page

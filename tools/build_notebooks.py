@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE / "nblabs"))
 from nbcommon import SETUP, code, colab_badge, md  # noqa: E402
 from llmlab import concepts  # noqa: E402
 
-LABS = ["lab01", "lab02", "lab03", "lab04", "lab05", "lab06", "lab07"]          # each module in tools/nblabs/ defines NAME and CELLS
+LABS = ["lab01", "lab02", "lab03", "lab04", "lab05", "lab06", "lab07", "lab08"]          # each module in tools/nblabs/ defines NAME and CELLS
 
 SETUP_NB = [
     md(f"""
@@ -95,7 +95,8 @@ In Colab the next cell prints a public link you can send to colleagues (it works
 app = launch()
 # app.close()   # stops it'''),
     md("You're set up. Start with **Lab 1 · Choose the model**: `notebooks/01_choose_the_model.ipynb`. The labs "
-       "follow the decks' order, but each one also stands alone."),
+       "follow the decks' order, but each one also stands alone. Finish with the **Capstone** "
+       "(`notebooks/08_capstone.ipynb`): the whole assistant, and a one-page summary for a manager."),
 ]
 
 

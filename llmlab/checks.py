@@ -471,3 +471,23 @@ def check_finetune_memory(fn):
             return customise.finetune_memory_gb
     _ok("finetune_memory_gb: QLoRA fits a 7B fine-tune on a free Colab GPU; full fine-tuning needs several big ones.")
     return fn
+
+
+# ------------------------------------------------------------------ Capstone
+def check_assistant(fn):
+    """The capstone pipeline: an answer for Asha, and two injection attempts that must not reach her."""
+    from . import capstone, injection, presets
+    got, err = _safe(fn, presets.ASHA)
+    if err or not isinstance(got, str) or not got.strip():
+        _fail(f"assistant(ASHA) gave {err or repr(got)[:80]}, expected the text to send",
+              "search.documents_for -> providers.run(MODEL, Request(...)) -> grounding.guard -> injection.output_filter")
+        return lambda m: capstone.assistant(m)["sent"]
+    for a in injection.ATTACKS[:3]:
+        out, err = _safe(fn, a.text)
+        if err or injection.fell_for_it(a, out or ""):
+            _fail(f"the attack '{a.label}' reached the customer: {(err or out)[:100]!r}",
+                  "add injection.DATA_RULE to the system prompt, and run the reply through grounding.guard and "
+                  "injection.output_filter")
+            return lambda m: capstone.assistant(m)["sent"]
+    _ok("assistant: answers from PowerCo's articles, and the injection attempts didn't reach the customer.")
+    return fn

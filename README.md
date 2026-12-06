@@ -1,7 +1,7 @@
 # LLM Concepts Labs
 
 Hands-on labs for the **26 LLM concepts** in the LLM Concepts decks (Beginners, Intermediate, Advanced): seven
-Colab notebooks, one per step, and the **LLM Concepts Playground**, an app where you change one thing (the model,
+Colab notebooks, one per step, a capstone that puts them together, and the **LLM Concepts Playground**, an app where you change one thing (the model,
 the prompt, the text) and see everything that depends on it.
 
 Every notebook opens with the concepts it covers, and every part is tagged with its concept number. Every playground
@@ -17,6 +17,7 @@ tab does the same.
 | 5 | The model writes | 5 Temperature & top-p · 9 Structured outputs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/05_model_writes.ipynb) | [15 minutes](docs/guides/lab05_for_managers.md) |
 | 6 | Check the answer | 14 Hallucinations · 15 Grounding with IDs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/06_check_the_answer.ipynb) | [20 minutes](docs/guides/lab06_for_managers.md) |
 | 7 | Improve & customise | 25 Quantization · 23 LoRA · 24 QLoRA · 26 Distillation | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/07_improve_and_customise.ipynb) | [15 minutes](docs/guides/lab07_for_managers.md) |
+| 8 | **Capstone** | the assistant end to end, and a one-page summary for a manager | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/08_capstone.ipynb) | [facilitator guide](docs/facilitator_guide.md) |
 
 Running it for a group? See the [facilitator guide](docs/facilitator_guide.md) (agendas, set-up, stuck points)
 and the [quick checks](docs/quizzes.md) ([answers](docs/quiz_answers.md)).
@@ -84,7 +85,7 @@ launch()        # in Colab: a public link you can share while the notebook runs
 
 ```
 llmlab/            concepts (the 26 and their labs), models, keys, providers, the offline demo, presets,
-                   one module per lab (choose, prompts, tokens, inside, sampling, grounding, customise),
+                   one module per lab (choose, prompts, tokens, inside, sampling, grounding, customise, capstone),
                    evals (the test set), judge (the AI grader), search (embeddings),
                    injection, checks for the exercises, and the playground (playground, tabs)
 notebooks/         learner notebooks (with ✏️ TODOs) and solutions/

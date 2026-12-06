@@ -42,11 +42,13 @@ def _passages() -> list[tuple[str, str, str]]:
             head = lines[0].lstrip("# ").strip() if lines and lines[0].startswith("#") else ""
             text = " ".join(lines[1:] if head else lines).strip()
             if text:
-                out.append((f"{doc_id}#{re.sub(r'[^a-z0-9]+', '-', head.lower()).strip('-')}", doc_id,
-                            f"{head}. {text}" if head else text))
+                pid = f"{doc_id}#{re.sub(r'[^a-z0-9]+', '-', head.lower()).strip('-')}"
+                out.append((pid, doc_id, f"{head}. {text}" if head else text))
+                _MARKDOWN[pid] = f"## {head}\n{text}" if head else text
     return out
 
 
+_MARKDOWN: dict[str, str] = {}
 PASSAGES = _passages()                     # (passage id, article id, text)
 
 # Questions in customers' own words: few words in common with the article that answers them.
@@ -240,7 +242,10 @@ def top(question: str, retrieve, k: int = 3) -> list[dict]:
 
 def documents_for(question: str, retrieve, k: int = 3) -> list[tuple[str, str]]:
     """The top-k passages as documents for a prompt: (article id, passage text), so citations stay article IDs."""
-    return [(doc, text) for (_, doc, text), _ in retrieve(question)[:k]]
+    merged: dict[str, list[str]] = {}
+    for (pid, doc, _), _ in retrieve(question)[:k]:           # two passages from one article: one document
+        merged.setdefault(doc, []).append(_MARKDOWN[pid])
+    return [(doc, "\n\n".join(parts)) for doc, parts in merged.items()]
 
 
 def recall(retrieve, items=None, k: int = 3) -> dict:
