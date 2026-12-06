@@ -130,6 +130,16 @@ One claim is fine. Three kinds of failure, all caught without reading: a **wrong
 source **it wasn't given**, and a claim with **no citation**. Real systems use the same idea with stronger
 checks (often a second model as the judge), but the principle is this simple: no source, no claim.
 
+The same answer, marked by an AI grader (Lab 1, Part B). It reads the whole answer against the article, so it
+also catches what word overlap misses, like a claim that says the opposite:
+"""),
+    code('''from llmlab import judge
+item = next(g for g in evals.GOLDEN if g["id"] == "duplicate")
+for text in [bad, "PowerCo does not reverse duplicate charges within 5 working days [duplicate-payments]."]:
+    v = judge.judge(item, text, MODEL)
+    print(("✅" if v["correct"] else "❌"), v["reason"], f"({v['judged_by']})")'''),
+    md("""
+
 > **Takeaway (15):** give sources with IDs, require a citation for every claim, and check that the cited source
 > says it. Grounding turns "trust me" into something a program can verify.
 """),

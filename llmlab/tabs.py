@@ -12,23 +12,28 @@ from . import concepts, evals, models, presets, prompts
 
 
 # ------------------------------------------------------------------ 🏁 Test set (Labs 1-2)
-def testset_view(what, picked, version, custom_system, effort, pass_mark, per_day, view, session=None):
+EXACT = "Exact phrases (free)"
+
+
+def testset_view(what, picked, version, custom_system, effort, pass_mark, per_day, view, grader=EXACT, session=None):
     """Run the golden set. 'Models' compares models on one prompt; 'Prompt versions' one model on every version."""
-    from . import choose
+    from . import choose, judge
+    scorer = None if grader in (None, EXACT) else judge.scorer(grader, session)
     pass_mark = float(pass_mark) / 100
     effort = None if effort in (None, "default") else effort
     reports = []
     if what == "Prompt versions (Lab 2)":
         model_key = (picked or ["haiku"])[0]
         for name, v in prompts.VERSIONS.items():
-            rep = evals.run_set(model_key, system=v["system"], examples=v["examples"], effort=effort, session=session)
+            rep = evals.run_set(model_key, system=v["system"], examples=v["examples"], effort=effort, session=session,
+                                scorer=scorer)
             rep["label"] = f"{name}: {v['changed']}"
             reports.append(rep)
     else:
         system = custom_system if version == "Your own (below)" else prompts.VERSIONS[version]["system"]
         examples = [] if version == "Your own (below)" else prompts.VERSIONS[version]["examples"]
         for m in picked or []:
-            rep = evals.run_set(m, system=system, examples=examples, effort=effort, session=session)
+            rep = evals.run_set(m, system=system, examples=examples, effort=effort, session=session, scorer=scorer)
             rep["label"] = models.get(m).label
             reports.append(rep)
     if not reports:
@@ -47,7 +52,8 @@ def testset_view(what, picked, version, custom_system, effort, pass_mark, per_da
     table = pd.DataFrame(rows)
     misses = pd.DataFrame([{"Run": r["label"][:40], "Question": x["id"], "Kind": x.get("kind", ""),
                             "Hard": "yes" if x["hard"] else "",
-                            "Should say 'don't know'": "" if x["answerable"] else "yes", "Answer": x["answer"][:200]}
+                            "Should say 'don't know'": "" if x["answerable"] else "yes", "Answer": x["answer"][:200],
+                            **({"Grader's reason": x["judge_reason"]} if "judge_reason" in x else {})}
                            for r in reports for x in r["rows"] if not x["correct"]])
     if view == "Manager view":
         table = table.drop(columns=["Answered by"], errors="ignore")
@@ -62,6 +68,9 @@ def testset_view(what, picked, version, custom_system, effort, pass_mark, per_da
                 f"a month at {int(per_day):,} answers a day)" if pick else
                 f"**Nothing passes {pass_mark:.0%}.** Improve the prompt (Prompt versions), or lower the mark if "
                 "wrong answers are cheap for this job.")
+    if scorer:
+        by = reports[0]["rows"][0].get("judged_by", "")
+        head += f"\n\n<sub>Marked by the AI grader ({by}); the exact-phrase marks are in the misses table.</sub>"
     if any("offline" in r["providers"] for r in reports):
         head += ("\n\n<sub>Some answers came from the offline demo (no key or model): it shows how to read this "
                  "table, not which model is better.</sub>")
@@ -89,14 +98,16 @@ def build_testset_tab(gr, view, session):
                                   label="Prompt (for Models)")
             effort = gr.Dropdown(["default", "low", "medium", "high", "max"], value="default",
                                  label="Effort / thinking (concept 19)")
+            grader = gr.Dropdown([EXACT] + [c for c in models.choices() if c[1] not in ("offline", "open")],
+                                 value=EXACT, label="Marked by (an AI grader adds one call per answer)")
         custom = gr.Textbox(presets.POWERCO_SYSTEM, lines=4, label="Your own system prompt (choose 'Your own')")
         go = gr.Button("▶ Run the test set", variant="primary")
         head = gr.Markdown()
         table = gr.Dataframe(label="Results", wrap=True)
         misses = gr.Dataframe(label="What each run got wrong", wrap=True, max_height=400)
-        go.click(testset_view, [what, picked, version, custom, effort, pass_mark, per_day, view, session],
+        go.click(testset_view, [what, picked, version, custom, effort, pass_mark, per_day, view, grader, session],
                  [head, table, misses])
-    return picked
+    return picked, grader
 
 
 # ------------------------------------------------------------------ 🧠 Inside & caching (Lab 4)

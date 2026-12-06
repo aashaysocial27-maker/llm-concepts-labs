@@ -53,6 +53,8 @@ class Fake(BaseHTTPRequestHandler):
                                                   "param": "temperature", "code": "unsupported_parameter"}})
             text = '{"intent": "billing", "urgency": "medium", "amount": 1200, "reply": "ok"}' \
                 if "response_format" in body else "Duplicate charges are reversed within 5 working days."
+            if '"correct"' in json.dumps(body.get("response_format", {})):          # the AI grader
+                text = '{"reason": "States 5 working days, as the article says.", "correct": true}'
             return self._send(200, {
                 "id": "x", "object": "chat.completion", "created": 0, "model": body["model"],
                 "choices": [{"index": 0, "finish_reason": "stop",
@@ -206,3 +208,13 @@ def test_openai_cached_tokens_are_priced_as_cached(fake):
     r = providers.run("gpt-small", providers.Request(user=presets.ASHA, cache=True), SESSION)
     card = providers.models.get("gpt-small")
     assert r.cached_tokens == 256 and abs(r.cost_usd - card.price(321 - 256, 140, 256)) < 1e-12
+
+
+def test_ai_grader_uses_the_model_with_a_schema(fake):
+    from llmlab import evals, judge
+    item = next(g for g in evals.GOLDEN if g["id"] == "duplicate")
+    v = judge.judge(item, "Back within five working days [duplicate-payments].", "gpt-small", SESSION)
+    assert v["correct"] and v["reason"].startswith("States") and v["judged_by"] != "offline"
+    body = _last("/v1/chat/completions")[2]
+    assert body["messages"][0]["content"] == judge.JUDGE_SYSTEM and "Required facts: 5 working days" in \
+        body["messages"][-1]["content"]

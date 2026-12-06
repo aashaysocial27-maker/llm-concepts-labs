@@ -371,7 +371,7 @@ def build_ui():
 
         # ------------------------------------------------ Test set
         from . import tabs
-        test_picked = tabs.build_testset_tab(gr, view, session)
+        test_picked, test_grader = tabs.build_testset_tab(gr, view, session)
 
         # ------------------------------------------------ Tokens & cost
         with gr.Tab("🔤 Tokens & cost"):
@@ -472,6 +472,8 @@ def build_ui():
             s_["model"].change(need_key_side, [s_["model"], session], [key_warn, keys_acc, s_["warn"]])
         for dd in (inside_model, json_model, check_model, teacher_model):
             dd.change(need_key, [dd, session], [key_warn, keys_acc])
+        test_grader.change(lambda k, sess: (gr.update(visible=False), gr.update()) if k == tabs.EXACT
+                           else need_key(k, sess), [test_grader, session], [key_warn, keys_acc])
         for group in (picked, test_picked):
             group.change(lambda ks, sess: next((need_key(k, sess) for k in (ks or [])
                                                 if models.get(k).provider_key

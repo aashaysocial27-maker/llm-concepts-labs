@@ -115,6 +115,10 @@ questions, and made the model refuse some it *could* answer: a customer who writ
 it. Fix it with another change (an example of a paraphrased question, a rule to answer in the customer's
 language), and test again.
 
+The test marks answers by exact phrases. A prompt that makes the model say *"ten working days"* would look like
+a regression when it isn't. Before you reject a prompt change, re-mark with the AI grader from Lab 1:
+`evals.run_set(MODEL, system=..., scorer=judge.scorer("haiku"))`.
+
 ### Break it: drop the rules you think are obvious
 
 Remove the last two rules (sources and the fallback) and test again:

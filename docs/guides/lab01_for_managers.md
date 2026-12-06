@@ -28,6 +28,9 @@ Open **🏁 Test set**. Keep *Models*, set the pass mark to 75%, and press **Run
 - Read *What each run got wrong*: the hard questions and the unanswerable ones separate the models.
 - *Probably between* gives each score as a range: with 69 questions, two models a few points apart may not
   really differ. Ask for more questions before betting the budget on a small gap.
+- Change **Marked by** to a model to use an **AI grader**: it accepts right answers in other words ("ten
+  working days") and fails answers that add an invented promise. Before trusting it, the engineers check it
+  against answers people marked (Lab 1, Part B).
 
 > **Takeaway:** the pass mark is a business decision (what does a wrong answer cost us?). The model choice
 > follows from it.

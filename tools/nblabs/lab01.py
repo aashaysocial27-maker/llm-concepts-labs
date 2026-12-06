@@ -10,7 +10,7 @@ CELLS = [
 
 {colab_badge(NAME)}
 
-**Time:** about 85 minutes · **Level:** beginner · **Runs:** free with the offline demo; real answers with any key
+**Time:** about 95 minutes · **Level:** beginner · **Runs:** free with the offline demo; real answers with any key
 
 PowerCo wants an assistant that answers questions like Asha's: *"I was charged twice for my bill on 2 Dec, two
 payments of ₹1,200. Can you refund the duplicate?"* There are a dozen models to choose from, at prices up to
@@ -23,7 +23,7 @@ statement as an image, and decide between renting a model and running your own.
 | Part | You do | Concept | Time |
 |---|---|---|---|
 | A | Read the model cards; shortlist on hard requirements | 16 Model selection | 15 min |
-| B | Test the shortlist on 69 known questions; pick the cheapest that passes; how sure can you be? | 16 Model selection | 30 min |
+| B | Test the shortlist on 69 known questions; pick the cheapest that passes; an AI grader; how sure can you be? | 16 Model selection | 40 min |
 | C | Turn thinking up and down: what it costs, what it buys | 19 Reasoning models | 10 min |
 | D | Send Asha's bank statement as an image | 20 Multimodal inputs | 10 min |
 | E | Open vs closed, and the free ways to experiment | 21, 22 | 15 min |
@@ -174,6 +174,50 @@ bigger model needed. Re-run the test whenever you change either.
 
 > **Takeaway (16):** choose the **smallest model that passes your test**, per job. Re-test when the model, the
 > prompt or the questions change.
+"""),
+    md(f"""
+### Who marks the marker? An AI grader
+
+{concept_tag(16)}
+
+The scores above come from a simple rule: an answer is correct if it contains the exact phrase, such as
+*"10 working days"*. Here are 26 answers that people marked by hand. See how often the rule agrees with them:
+"""),
+    code('''from llmlab import judge
+JUDGE_MODEL = "haiku"     # the grader; a different company's model avoids it favouring its own answers
+keys.need(JUDGE_MODEL)
+rows, summary = judge.agreement_table(JUDGE_MODEL)
+mark = lambda b: "✅" if b else "❌"
+pd.DataFrame([{"Answer": r["answer"], "People": mark(r["people"]), "Exact phrase": mark(r["exact"]),
+               "Judge": mark(r["judge"]), "Judge's reason": r["judge_reason"], "Why people marked it so": r["why"]}
+              for r in rows])'''),
+    code('''pd.DataFrame([{"Grader": {"exact": "Exact phrase", "rules": "Rules (no key)", "judge": f"Judge: {rows[0]['judged_by']}"}[g],
+               "Agrees with people": f"{v['agree']:.0%}", "Kappa (1 = perfect, 0 = chance)": f"{v['kappa']:.2f}",
+               "Passes wrong answers": v["passes_wrong"], "Fails right answers": v["fails_right"]}
+              for g, v in summary.items()])'''),
+    md("""
+The exact-phrase rule fails right answers written differently (*ten working days*, *a fortnight*, *12 cents*).
+Worse, it **passes wrong answers** that contain the phrase plus an invented promise, or that say the opposite.
+A **judge model** gets the question, the article, the required facts and the answer, and returns a mark with a
+reason (as JSON, with a schema: Lab 5). With no key, a few rules stand in for it and are labelled that way.
+
+Use a judge carefully:
+- **Check it against people first**, as above, on a few dozen answers. Trust it only as far as it agrees.
+- **Give it a reference** (the article and the required facts), and ask for the reason *before* the mark.
+- **Known biases:** judges favour longer answers, the first of two answers shown, and answers from their own
+  model family. Mark one answer at a time against a reference; use a different company's model to judge.
+- **It costs calls:** one per answer, on top of the answer itself.
+
+Now mark the test set with the judge instead of exact phrases:
+"""),
+    code('''for m in ["haiku", "sonnet"]:
+    rep = evals.run_set(m, system=presets.POWERCO_SYSTEM, scorer=judge.scorer(JUDGE_MODEL))
+    exact = sum(r["exact_correct"] for r in rep["rows"]) / rep["n"]
+    print(f"{models.get(m).label:40} exact phrase {exact:.0%}  judge {rep['accuracy']:.0%}  "
+          f"(marked by {rep['rows'][0]['judged_by']})")'''),
+    md("""
+> **Takeaway (16):** your test is only as good as its marking. An AI grader reads answers the way a person
+> would; check its marks against people's before you rely on it.
 """),
     md(f"""
 ### How sure can you be?

@@ -41,6 +41,21 @@ def test_lab1_reliability():
     assert evals.run_set("haiku", system=presets.POWERCO_SYSTEM, items=calc)["accuracy"] == 0
 
 
+def test_ai_grader():
+    from llmlab import judge
+    assert judge.normalise("ten working days, a fortnight, $5.00, 12 cents, thirty dollars") == \
+        "10 working days, 14 days, $5, $0.12, $30"
+    rows, s = judge.agreement_table("haiku")
+    assert len(rows) == len(judge.LABELS) >= 20
+    assert s["rules"]["agree"] > s["exact"]["agree"] + 0.2 and s["exact"]["passes_wrong"] >= 3
+    item = next(g for g in evals.GOLDEN if g["id"] == "late-fee")
+    assert not judge.rule_judge(item, "We don't charge a $5 late fee.")["correct"]
+    assert judge.judge(item, "It's $5.00 [paying-your-bill].")["judged_by"].startswith("rules")
+    rep = evals.run_set("haiku", system=presets.POWERCO_SYSTEM, scorer=judge.scorer("haiku"))
+    assert {"exact_correct", "judge_reason"} <= set(rep["rows"][0]) and 0.5 < rep["accuracy"] <= 1
+    assert abs(judge.kappa([True, False, True], [True, False, True]) - 1) < 1e-9
+
+
 def test_lab1_effort_and_image():
     hard = next(g for g in evals.GOLDEN if g["id"] == "big-refund")
     req = providers.Request(user=hard["question"], system=presets.POWERCO_SYSTEM, documents=evals.retrieve(hard["question"]))
@@ -144,7 +159,7 @@ def test_checks_accept_the_references():
 
 def test_tab_functions():
     head, table, misses = tabs.testset_view("Models (Lab 1)", ["haiku", "sonnet"], "v2 · Rules", "", "default", 75,
-                                            1000, "Manager view")
+                                            1000, "Manager view", "haiku")
     assert "Sonnet" in head and len(table) == 2
     assert "<table" in tabs.attention_view(presets.ASHA)[0]
     assert "less" in tabs.kv_view(1000, 100, 1)
