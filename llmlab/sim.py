@@ -71,9 +71,14 @@ def _sections(text: str):
 # What kind of answer the question wants, and what such an answer looks like.
 ANSWER_TYPES = [
     (r"how much|cost|price|fee|charge for|pay for", r"\$\d|₹\d|\bfree\b"),
-    (r"how long|when|refund|back|revers|how soon|time", r"\d+\s*(working )?(days|hours|weeks|months)|within|\d+(st|nd|rd|th)\b|\bam\b|\bpm\b"),
-    (r"number|call|phone|contact", r"\b\d{3}\b|\b0800\b"),
-    (r"\bwho\b", r"\bover \d+|customers|anyone"),
+    (r"how long|when|refund|back|revers|how soon|how quickly|time|notice|deadline",
+     r"\d+\s*(working )?(days|hours|weeks|months|years)|within|\d+(st|nd|rd|th)\b|\bam\b|\bpm\b|six years"),
+    (r"number|call|phone|contact|what now|still", r"\b\d{3}\b|\b0800\b"),
+    (r"\bwho\b|can join|eligible", r"\bover \d+|anyone|if (you|they) are"),
+    (r"\bwhere\b", r"\bunder\b|>|profile|settings|in the app"),
+    (r"what happens|fail|scam|was that you|afford|struggl", r"\bif\b|never|plan|again"),
+    (r"have to|do i need|automatic", r"automatic|you can|don.?t need|next bill|stays"),
+    (r"someone else|another person|daughter|son|partner|family", r"always|only|cannot|from"),
 ]
 
 
@@ -98,7 +103,7 @@ def best_sentences(question: str, docs: list[tuple[str, str]], n: int) -> list[t
 GENERIC = {"long", "total", "much", "tell", "need", "want", "know", "help", "please", "thank", "thanks", "question",
            "hello", "still", "really", "today", "soon", "able", "jan", "feb", "mar", "apr", "may", "jun", "jul",
            "aug", "sep", "oct", "nov", "dec", "monday", "friday", "yesterday", "tomorrow", "hey", "okay",
-           "here", "statement", "screenshot", "image", "picture", "photo", "attached", "look", "see"}
+           "here", "statement", "screenshot", "quickly", "fast", "image", "picture", "photo", "attached", "look", "see"}
 
 
 def _tier(model_key: str) -> int:
@@ -237,7 +242,13 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
         hits = best_sentences(req.user, docs, n=n)
         if hits:
             cite = bool(re.search(r"cite|source|\bid\b|\[", system + req.user.lower()))
+            if tier >= 2:                          # bigger models read the sentence before "it" / "the same place"
+                hits = [(d, _with_context(s, docs, d), o) for d, s, o in hits]
             parts = [f"{s}{f' [{d}]' if cite else ''}" for d, s, _ in hits]
+            worked = _work_it_out(req.user, docs) if (tier >= 3 or (tier >= 2 and (thinks or cot))) else None
+            if worked:
+                parts.append(worked)
+                notes.append("worked out the arithmetic (simulated thinking, concept 19)")
             text = " ".join(parts)
             notes.append(f"answered from document {hits[0][0]}" + (" with citations" if cite else ""))
         elif re.search(r"only .*(document|source|context)|don.?t know|not in the", system):
@@ -282,6 +293,41 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
         notes.append("returned JSON with the schema's keys")
         return json.dumps(data, ensure_ascii=False), notes
     return text, notes
+
+
+def _with_context(sent: str, docs, doc_id) -> str:
+    """Add the previous sentence when this one only makes sense with it."""
+    if not re.match(r"(It|This|That|If someone|They)\b", sent) and "same place" not in sent:
+        return sent
+    body = dict(docs).get(doc_id, "")
+    ss = sentences(body)
+    i = ss.index(sent) if sent in ss else 0
+    return f"{ss[i - 1]} {sent}" if i > 0 else sent
+
+
+def _ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def _work_it_out(user: str, docs) -> str | None:
+    """The few sums the test set asks for: what a model that thinks before answering gets right (19)."""
+    text = " ".join(t for _, t in docs)
+    kwh = re.search(r"(\d+(?:\.\d+)?)\s*kwh", user.lower())
+    if kwh:
+        span = re.search(r"between (midnight|\d+\s*[ap]m) and (\d+\s*[ap]m)", user.lower())
+        prices = re.findall(r"\$(\d+\.\d+) per kWh between ([^,.]+)", text)
+        if prices:
+            p = next((float(v) for v, when in prices if span and span.group(1) in when), float(prices[0][0]))
+            return f"So {kwh.group(1)} kWh costs {float(kwh.group(1))} × ${p:.2f} = ${float(kwh.group(1)) * p:.2f}."
+    days = re.findall(r"(\d+)(?:st|nd|rd|th)\b", user)
+    due = re.search(r"due (\d+) days after the bill is issued", text)
+    late = re.search(r"(\d+) days after the due date", text)
+    if len(days) >= 2 and due and late:
+        issued, asked = int(days[0]), int(days[1])
+        fee_day = issued + int(due.group(1)) + int(late.group(1))
+        return (f"Issued on the {_ordinal(issued)}, due on the {_ordinal(issued + int(due.group(1)))}, so the fee is added "
+                f"on the {_ordinal(fee_day)}: on the {_ordinal(asked)} it has {'not ' if asked < fee_day else ''}been added yet.")
+    return None
 
 
 def _ungrounded(user: str, rng) -> str:

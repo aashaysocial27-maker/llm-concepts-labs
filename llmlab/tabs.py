@@ -37,11 +37,16 @@ def testset_view(what, picked, version, custom_system, effort, pass_mark, per_da
     for r in reports:
         row = evals.summary_row(r)
         row["Model"] = r["label"]
+        low, high = evals.wilson(sum(x["correct"] for x in r["rows"]), r["n"])
+        row["Probably between"] = f"{low:.0%}–{high:.0%}"
         row["Passes"] = "✅" if r["accuracy"] >= pass_mark else "—"
+        for kind, (c, n) in evals.by_kind(r).items():
+            row[kind] = f"{c}/{n}"
         row["Per month"] = models.usd(r["cost_per_answer"] * int(per_day) * 30)
         rows.append(row)
     table = pd.DataFrame(rows)
-    misses = pd.DataFrame([{"Run": r["label"][:40], "Question": x["id"], "Hard": "yes" if x["hard"] else "",
+    misses = pd.DataFrame([{"Run": r["label"][:40], "Question": x["id"], "Kind": x.get("kind", ""),
+                            "Hard": "yes" if x["hard"] else "",
                             "Should say 'don't know'": "" if x["answerable"] else "yes", "Answer": x["answer"][:200]}
                            for r in reports for x in r["rows"] if not x["correct"]])
     if view == "Manager view":
@@ -69,10 +74,12 @@ def build_testset_tab(gr, view, session):
         gr.Markdown(f"Run all **{len(evals.GOLDEN)} PowerCo questions with known answers** "
                     f"({sum(not g['answerable'] for g in evals.GOLDEN)} that the articles *don't* answer: a good "
                     "model says it doesn't know). Compare **models** on one prompt (Lab 1), or **prompt versions** "
-                    "on one model (Lab 2). Each run makes one call per question.")
+                    "on one model (Lab 2). Each run makes one call per question. *Probably between* is a 95% range "
+                    "for the true score (a few points' gap between two runs may be noise); the last columns split "
+                    "the score by kind of question.")
         with gr.Row():
             what = gr.Radio(["Models (Lab 1)", "Prompt versions (Lab 2)"], value="Models (Lab 1)", label="Compare")
-            pass_mark = gr.Slider(50, 100, 90, step=5, label="Pass mark: % correct needed (a business decision)")
+            pass_mark = gr.Slider(50, 100, 75, step=5, label="Pass mark: % correct needed (a business decision)")
             per_day = gr.Number(1000, label="Answers per day", precision=0)
         picked = gr.CheckboxGroup([c for c in models.choices() if c[1] != "offline"],
                                   value=["haiku", "sonnet", "opus", "open"],
@@ -310,7 +317,7 @@ def build_check_tab(gr, view, session):
         gen_free.click(lambda a, b, s: generate_for_check(a, b, False, s), [q, m, session], [ans, docs]).then(
             check_view, [ans, docs], [table, guarded, invented_md])
         gr.Markdown("### The test set three ways: no documents, documents + rules, and with the guard")
-        cmp_btn = gr.Button("Run (51 calls)")
+        cmp_btn = gr.Button(f"Run ({2 * len(evals.GOLDEN)} calls)")
         cmp_df = gr.Dataframe(wrap=True)
         cmp_btn.click(grounding_view, [m, session], cmp_df)
     return m, [ans, docs], [table, guarded, invented_md]

@@ -20,11 +20,14 @@ Open **🆚 Compare A/B**, pick the experiment *Model choice: Haiku vs Opus, sam
 > separate question.
 
 ## 2 · Test, don't guess (6 min) · concept 16
-Open **🏁 Test set**. Keep *Models*, keep the pass mark at 90%, and press **Run the test set**.
-- 17 PowerCo questions with known answers are asked of every model; 3 can't be answered from PowerCo's articles,
-  and a good model says "I don't know" to those.
-- The line at the top names the **cheapest model that passes**. Move the **pass mark** to 80%, then 100%.
+Open **🏁 Test set**. Keep *Models*, set the pass mark to 75%, and press **Run the test set**.
+- 69 PowerCo questions with known answers are asked of every model: plain ones, the same facts in customers'
+  words, messy typing, Hinglish, sums, and 11 that PowerCo's articles can't answer (a good model says "I don't
+  know" to those).
+- The line at the top names the **cheapest model that passes**. Move the **pass mark** to 70%, then 85%.
 - Read *What each run got wrong*: the hard questions and the unanswerable ones separate the models.
+- *Probably between* gives each score as a range: with 69 questions, two models a few points apart may not
+  really differ. Ask for more questions before betting the budget on a small gap.
 
 > **Takeaway:** the pass mark is a business decision (what does a wrong answer cost us?). The model choice
 > follows from it.

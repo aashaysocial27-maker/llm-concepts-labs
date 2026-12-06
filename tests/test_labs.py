@@ -20,10 +20,25 @@ def test_lab1_choose():
     assert choose.shortlist(needs_images=True, min_context=1_000_000, max_price_out=12)[0] == "haiku"
     assert "open" not in choose.shortlist(needs_images=True) and choose.shortlist(open_weights=True) == ["open"]
     reports = [evals.run_set(m, system=presets.POWERCO_SYSTEM) for m in ("haiku", "sonnet", "opus")]
-    assert reports[0]["n"] == len(evals.GOLDEN) == 17
+    assert reports[0]["n"] == len(evals.GOLDEN) >= 60
     assert reports[1]["accuracy"] > reports[0]["accuracy"]
-    assert choose.cheapest_that_passes(reports, 0.9) == "sonnet"
+    assert choose.cheapest_that_passes(reports, 0.75) == "sonnet"
+    assert reports[2]["accuracy"] > reports[1]["accuracy"]
     assert choose.breakeven_requests_per_day(0.002, 1.0) == 12_000
+
+
+def test_lab1_reliability():
+    low, high = evals.wilson(50, 69)
+    assert 0.6 < low < 50 / 69 < high < 0.85 and evals.wilson(0, 0) == (0.0, 1.0)
+    a = evals.run_set("sonnet", system=presets.POWERCO_SYSTEM)
+    b = evals.run_set("haiku", system=presets.POWERCO_SYSTEM)
+    d = evals.bootstrap_diff(a, b, n=500)
+    assert d["gap"] > 0 and d["low"] <= d["gap"] <= d["high"] and 0.5 < d["a_better"] <= 1
+    kinds = evals.by_kind(a)
+    assert sum(n for _, n in kinds.values()) == a["n"] and "unanswerable" in kinds
+    calc = [g for g in evals.GOLDEN if g["kind"] == "calculation"]
+    assert evals.run_set("opus", system=presets.POWERCO_SYSTEM, items=calc)["accuracy"] == 1
+    assert evals.run_set("haiku", system=presets.POWERCO_SYSTEM, items=calc)["accuracy"] == 0
 
 
 def test_lab1_effort_and_image():
@@ -42,7 +57,10 @@ def test_lab2_prompt_versions_improve_and_nothing_regresses():
     ladder = prompts.ladder("haiku")
     acc = [r["accuracy"] for r in ladder]
     assert acc[-1] > acc[0] and acc == sorted(acc)
-    assert all(not prompts.regressions(a, b) for a, b in zip(ladder, ladder[1:]))
+    # the "say you don't know" rule (v2) helps overall and breaks some paraphrased / Hinglish questions
+    broke = prompts.regressions(ladder[1], ladder[2])
+    assert broke and all(next(g for g in evals.GOLDEN if g["id"] == i)["kind"] in ("paraphrase", "hinglish")
+                         for i in broke)
     assert prompts.build_system_prompt(prompts.ROLE, prompts.RULES) == presets.POWERCO_SYSTEM
     assert prompts.pick_examples("my meter display is blank", prompts.EXAMPLE_BANK, 1)[0][1] == "meter"
 
@@ -125,7 +143,7 @@ def test_checks_accept_the_references():
 
 
 def test_tab_functions():
-    head, table, misses = tabs.testset_view("Models (Lab 1)", ["haiku", "sonnet"], "v2 · Rules", "", "default", 90,
+    head, table, misses = tabs.testset_view("Models (Lab 1)", ["haiku", "sonnet"], "v2 · Rules", "", "default", 75,
                                             1000, "Manager view")
     assert "Sonnet" in head and len(table) == 2
     assert "<table" in tabs.attention_view(presets.ASHA)[0]

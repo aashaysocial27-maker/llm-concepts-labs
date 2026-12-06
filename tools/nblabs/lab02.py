@@ -12,7 +12,7 @@ CELLS = [
 **Time:** about 75 minutes · **Level:** beginner · **Runs:** free with the offline demo; real answers with any key
 
 In Lab 1 you picked a model by testing it. Now you change what you **tell** it. You build PowerCo's prompt one
-change at a time (a role, clear rules, examples, steps) and measure each change on the same 17 test questions.
+change at a time (a role, clear rules, examples, steps) and measure each change on the same 69 test questions.
 A prompt is a product decision written in plain language; this lab treats it like one: versioned, tested,
 and checked for what each change breaks.
 """),
@@ -109,6 +109,12 @@ for a, b in zip(ladder, ladder[1:]):
     fixed = [x["id"] for x in b["rows"] if x["correct"] and not next(y for y in a["rows"] if y["id"] == x["id"])["correct"]]
     print(f"{a['version']:14} -> {b['version']:14} fixed {fixed or '-'}  broke {regressions(a, b) or '-'}")'''),
     md("""
+Look at what v2 *broke*. The rule "if the documents don't say, say you don't know" fixed the unanswerable
+questions, and made the model refuse some it *could* answer: a customer who writes *afford* instead of
+*struggling to pay*, or asks in Hinglish. The score still went up, so without this list you would never see
+it. Fix it with another change (an example of a paraphrased question, a rule to answer in the customer's
+language), and test again.
+
 ### Break it: drop the rules you think are obvious
 
 Remove the last two rules (sources and the fallback) and test again:
@@ -216,7 +222,7 @@ before sending, or use a reasoning model and keep the thinking hidden.
 
 ### Compare with Lab 1
 
-In Lab 1, the offline demo needed Sonnet with the v2 prompt to pass 90%. Here, Haiku with v4 gets there for a
+In Lab 1, the offline demo needed Sonnet with the v2 prompt to pass 75%. Here, Haiku with v4 gets there for a
 fraction of the price. **A better prompt can be cheaper than a bigger model.** Check it with real models: run
 the next cell with keys.
 """),
@@ -230,7 +236,7 @@ the next cell with keys.
 
 - **🆚 Compare A/B**: presets *System prompt*, *Few-shot* and *Chain of thought* put two prompts side by side on
   one message. Edit either side and run again; save your best as an experiment.
-- **🏁 Test set** → *Prompt versions*: every version on the 17 questions, with the first one that passes your mark.
+- **🏁 Test set** → *Prompt versions*: every version on the 69 questions, with the first one that passes your mark.
   Choose *Your own* to test a prompt you wrote.
 
 `docs/guides/lab02_for_managers.md` is a 15-minute guide for colleagues who don't code.

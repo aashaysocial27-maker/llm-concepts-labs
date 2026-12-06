@@ -5,7 +5,7 @@
 
 Tabs
 - 🆚 Compare A/B (Labs 1-2): a model and a prompt on each side; both answers and everything that depends on them.
-- 🏁 Test set (Labs 1-2): 17 questions with known answers; models or prompt versions; the cheapest that passes.
+- 🏁 Test set (Labs 1-2): 69 questions with known answers; models or prompt versions; the cheapest that passes.
 - 🔤 Tokens & cost (Lab 3): tokens, real counts vs the estimate, price on every model, context window fill.
 - 🧠 Inside & caching (Lab 4), 🎲 Next token & JSON (Lab 5), ✅ Check the answer (Lab 6), 🛠️ Customise (Lab 7):
   built in tabs.py.

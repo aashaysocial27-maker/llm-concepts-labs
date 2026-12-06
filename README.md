@@ -55,7 +55,7 @@ launch()        # in Colab: a public link you can share while the notebook runs
   each side, with a shared message, documents and an optional image. You see both answers, a table of everything
   that depends on the choice (tokens, price per answer and per month, speed, context window, images, thinking,
   accepted settings), and a word diff. Start from a ready-made experiment or write your own, and save it.
-- **🏁 Test set** (Labs 1, 2): 17 PowerCo questions with known answers; compare models on one prompt, or prompt
+- **🏁 Test set** (Labs 1, 2): 69 PowerCo questions with known answers (seven kinds); compare models on one prompt, or prompt
   versions on one model, and see the cheapest that passes your mark.
 - **🔤 Tokens & cost** (Lab 3): type anything and see its tokens, real counts against the 4-characters estimate,
   the price on every model and how much of each context window it fills. Train your own tiny tokenizer.

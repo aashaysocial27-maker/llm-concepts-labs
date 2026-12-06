@@ -10,7 +10,7 @@ CELLS = [
 
 {colab_badge(NAME)}
 
-**Time:** about 75 minutes · **Level:** beginner · **Runs:** free with the offline demo; real answers with any key
+**Time:** about 85 minutes · **Level:** beginner · **Runs:** free with the offline demo; real answers with any key
 
 PowerCo wants an assistant that answers questions like Asha's: *"I was charged twice for my bill on 2 Dec, two
 payments of ₹1,200. Can you refund the duplicate?"* There are a dozen models to choose from, at prices up to
@@ -23,7 +23,7 @@ statement as an image, and decide between renting a model and running your own.
 | Part | You do | Concept | Time |
 |---|---|---|---|
 | A | Read the model cards; shortlist on hard requirements | 16 Model selection | 15 min |
-| B | Test the shortlist on 17 known questions; pick the cheapest that passes | 16 Model selection | 20 min |
+| B | Test the shortlist on 69 known questions; pick the cheapest that passes; how sure can you be? | 16 Model selection | 30 min |
 | C | Turn thinking up and down: what it costs, what it buys | 19 Reasoning models | 10 min |
 | D | Send Asha's bank statement as an image | 20 Multimodal inputs | 10 min |
 | E | Open vs closed, and the free ways to experiment | 21, 22 | 15 min |
@@ -103,14 +103,25 @@ print("Shortlist:", [models.get(k).label for k in candidates])'''),
 
 {concept_tag(16)}
 
-A **test set** (also called an *eval* or *golden set*) is questions with known right answers. PowerCo's has 17:
-14 the help articles answer (3 of them hard: they need two facts, or the right exception), and 3 they don't
-(a good assistant says it doesn't know instead of inventing an answer).
+A **test set** (also called an *eval* or *golden set*) is questions with known right answers. PowerCo's has 69,
+of seven kinds, because customers don't all ask the same way:
+
+| Kind | Example | Why it's there |
+|---|---|---|
+| plain | *How much is a paper bill?* | the everyday questions |
+| paraphrase | *Do I have to ask for my credit back?* | the same facts, in the customer's words |
+| multi-step | *It's been 7 working days and my duplicate still isn't back. What now?* | needs two facts, or the exception |
+| calculation | *How much does 40 kWh cost overnight on EV Night?* | needs a sum, not just a lookup |
+| messy | *pls help!!! charged TWICE 4 same bill* | typos, capitals, text speak |
+| hinglish | *mera refund kab tak aayega?* | mixed Hindi and English, common in PowerCo's market |
+| unanswerable | *Do you pay interest on a credit balance?* | not in the articles: a good assistant says it doesn't know |
 """),
+    code('''from collections import Counter
+print(Counter(g["kind"] for g in evals.GOLDEN))'''),
     code('''pd.DataFrame([{"ID": g["id"], "Question": g["question"], "Must include": ", ".join(g["must_include"]) or "says it doesn't know",
                "Hard": "yes" if g["hard"] else "", "Source": g["source"] or "none"} for g in evals.GOLDEN])'''),
     md("""
-Each answer is scored automatically: **correct** if it contains every required fact (or, for the 3 unanswerable
+Each answer is scored automatically: **correct** if it contains every required fact (or, for the unanswerable
 ones, says it doesn't know). The model gets the 3 most relevant articles and PowerCo's system prompt.
 
 The next cell asks for keys you don't have yet (hidden input; press Enter to skip). Without keys, the **offline
@@ -150,7 +161,7 @@ none passes.
     #       (r["cost_per_answer"], then r["avg_latency_s"]); None if nothing passes
     raise NotImplementedError'''),
     code('''cheapest_that_passes = checks.check_cheapest_that_passes(cheapest_that_passes)
-for mark in (0.7, 0.8, 0.9, 1.0):
+for mark in (0.7, 0.75, 0.8, 0.9):
     pick = cheapest_that_passes(reports, mark)
     print(f"Pass mark {mark:.0%}: {models.get(pick).label if pick else 'nothing passes: improve the prompt (Lab 2) or the data'}")'''),
     md("""
@@ -163,6 +174,62 @@ bigger model needed. Re-run the test whenever you change either.
 
 > **Takeaway (16):** choose the **smallest model that passes your test**, per job. Re-test when the model, the
 > prompt or the questions change.
+"""),
+    md(f"""
+### How sure can you be?
+
+{concept_tag(16)}
+
+A score from 69 questions is an *estimate*. Ask a different 69 and it moves. Before you switch every customer
+to the cheaper model, check three things.
+
+**1. A range, not a number.** If a model got 50 of 69 right, the true rate across all customer questions is
+probably (95% of the time) somewhere in this range:
+"""),
+    code('''rows = []
+for r in reports:
+    k, n = sum(x["correct"] for x in r["rows"]), r["n"]
+    low, high = evals.wilson(k, n)
+    rows.append({"Model": models.get(r["model"]).label, "Correct": f"{k}/{n} = {k/n:.0%}",
+                 "Probably between": f"{low:.0%} and {high:.0%}"})
+pd.DataFrame(rows)'''),
+    md("""
+The ranges overlap. With 17 questions they would be about twice as wide; with 300, about half. A 3-point gap
+between two models means little on a set this size.
+
+**2. Is A really better than B?** Resample the questions thousands of times (the *bootstrap*) and count how often
+each model comes out ahead. Because both models answered the *same* questions, this is sharper than comparing
+the two ranges.
+"""),
+    code('''by_model = {r["model"]: r for r in reports}
+for a, b in [("sonnet", "haiku"), ("opus", "sonnet")]:
+    if a in by_model and b in by_model:
+        d = evals.bootstrap_diff(by_model[a], by_model[b])
+        print(f"{models.get(a).label} vs {models.get(b).label}: gap {d['gap']:+.0%} (95% range {d['low']:+.0%} to "
+              f"{d['high']:+.0%}); ahead in {d['a_better']:.0%} of resamples")'''),
+    md("""
+If the range for the gap includes 0, you haven't shown a difference: add questions before you pay for the bigger
+model (or before you drop it).
+
+**3. Where are the misses?** One accuracy number hides *which* customers get bad answers:
+"""),
+    code('''pd.DataFrame([{"Model": models.get(r["model"]).label,
+               **{kind: f"{c}/{n}" for kind, (c, n) in evals.by_kind(r).items()}} for r in reports])'''),
+    md("""
+Look for a kind where every model struggles (a gap in the articles, or in the prompt) and a kind where one model
+is much worse (Hinglish questions can matter more to PowerCo than the overall score suggests).
+
+**4. Run it again.** Real models can answer differently each time. Run the same test three times; if the score
+moves by more than a few points, judge on the average, and lower the temperature where the model accepts it.
+The offline demo gives the same answers every time, so with no key all three runs match.
+"""),
+    code('''REPEAT_MODEL = "haiku"     # any model you have a key for
+runs = evals.repeat(REPEAT_MODEL, times=3, system=presets.POWERCO_SYSTEM)
+print(models.get(REPEAT_MODEL).label, "three runs:", ", ".join(f"{r['accuracy']:.0%}" for r in runs),
+      "| answered by", ", ".join(runs[0]["providers"]))'''),
+    md("""
+> **Takeaway (16):** a test-set score is an estimate. Report a range, check that a gap is bigger than the noise,
+> read the misses by kind, and re-run before you decide.
 """),
     # ---------------------------------------------------------------- C
     md(f"""
@@ -284,12 +351,12 @@ print("Cheapest model that reads images:", models.get(cheapest).label)
 if by_price:
     print(f"Its test score: {by_price['accuracy']:.0%}. Hard questions right: "
           f"{sum(x['correct'] for x in by_price['rows'] if x['hard'])}/{sum(x['hard'] for x in by_price['rows'])}")
-print("Cheapest that PASSES 90%:", (lambda p: models.get(p).label if p else "none")(cheapest_that_passes(reports, 0.9)))'''),
+print("Cheapest that PASSES 75%:", (lambda p: models.get(p).label if p else "none")(cheapest_that_passes(reports, 0.75)))'''),
     # ---------------------------------------------------------------- F
     md("""
 ## Part F · In the playground
 
-- **🏁 Test set** tab: pick models and a system prompt, run all 17 questions, and see which is the cheapest that
+- **🏁 Test set** tab: pick models and a system prompt, run all 69 questions, and see which is the cheapest that
   passes your mark.
 - **🆚 Compare A/B** tab: put two models (from two companies, if you have the keys) side by side on one question;
   add the statement image; set effort.
@@ -304,7 +371,8 @@ app = launch()          # in Colab: a public link; elsewhere http://127.0.0.1:78
 
 1. PowerCo also wants to sort 50,000 incoming emails a day into *billing / outage / meter / moving*. Would you
    use the same model as for replies? How would you decide?
-2. Your test set has 17 questions. What could go wrong if you choose a model on so few? What would you add?
+2. Your test set has 69 questions, and the ranges in Part B were still wide. How many would you want before
+   switching every customer to a cheaper model? Which kinds of question would you add?
 3. Legal says customer messages must not leave the EU. Which parts of this lab's choice change?
 
 **Next:** Lab 2 builds the prompt: system prompts, clear instructions, examples and steps, tested on this same
