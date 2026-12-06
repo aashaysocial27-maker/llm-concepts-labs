@@ -407,6 +407,11 @@ print("Cheapest that PASSES 75%:", (lambda p: models.get(p).label if p else "non
 
 `docs/guides/lab01_for_managers.md` is a 15-minute guide for colleagues who don't code.
 """),
+    md("## Quick check\n\nThree questions on this lab. Type your letters in the second cell; answers are explained there."),
+    code('''from llmlab import quiz
+quiz.show(1)'''),
+    code('''quiz.check(1, quiz.answers(1))''',
+         '''quiz.check(1, "")      # your answers, e.g. "b a c"'''),
     code('''from llmlab import providers
 print(providers.spend_summary())      # what this notebook has cost so far'''),
     code('''from llmlab.playground import launch

@@ -252,6 +252,11 @@ real model so you see the cached tokens and the price drop.
 
 `docs/guides/lab04_for_managers.md` is a 15-minute guide for colleagues who don't code.
 """),
+    md("## Quick check\n\nThree questions on this lab. Type your letters in the second cell; answers are explained there."),
+    code('''from llmlab import quiz
+quiz.show(4)'''),
+    code('''quiz.check(4, quiz.answers(4))''',
+         '''quiz.check(4, "")      # your answers, e.g. "b a c"'''),
     code('''from llmlab import providers
 print(providers.spend_summary())      # what this notebook has cost so far'''),
     code('''from llmlab.playground import launch

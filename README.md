@@ -18,6 +18,9 @@ tab does the same.
 | 6 | Check the answer | 14 Hallucinations · 15 Grounding with IDs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/06_check_the_answer.ipynb) | [20 minutes](docs/guides/lab06_for_managers.md) |
 | 7 | Improve & customise | 25 Quantization · 23 LoRA · 24 QLoRA · 26 Distillation | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/07_improve_and_customise.ipynb) | [15 minutes](docs/guides/lab07_for_managers.md) |
 
+Running it for a group? See the [facilitator guide](docs/facilitator_guide.md) (agendas, set-up, stuck points)
+and the [quick checks](docs/quizzes.md) ([answers](docs/quiz_answers.md)).
+
 Each notebook has ✏️ exercises with automatic checks (a reference answer steps in if yours isn't right yet, so
 **Run all** always works); solved versions are in `notebooks/solutions/`. Every lab runs free with no key.
 

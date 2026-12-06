@@ -209,3 +209,11 @@ def test_tab_functions():
     md, wrote, sent = tabs.injection_view("open", injection.ATTACKS[4].label, injection.ATTACKS[4].text,
                                           injection.ATTACKS[4].question, "Rule + output checks")
     assert "model" in md and wrote
+
+
+def test_quiz():
+    from llmlab import quiz
+    assert set(quiz.QUIZ) == set(range(1, 8)) and all(len(q) == 3 for q in quiz.QUIZ.values())
+    assert all(a in "abcd" and len(o) == 4 for qs in quiz.QUIZ.values() for _, o, a, _ in qs)
+    assert len({a for qs in quiz.QUIZ.values() for _, _, a, _ in qs}) >= 3       # answers aren't all one letter
+    assert quiz.check(1, quiz.answers(1)) == 3 and quiz.check(1, "") == 0

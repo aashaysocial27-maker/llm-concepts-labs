@@ -121,7 +121,10 @@ def main():
         lab = importlib.import_module(name)
         nbf.write(build(lab.CELLS, False), nbdir / f"{lab.NAME}.ipynb")
         nbf.write(build(lab.CELLS, True), nbdir / "solutions" / f"{lab.NAME}_solution.ipynb")
-    print("Built", 1 + 2 * len(LABS), "notebooks in", nbdir)
+    from llmlab import quiz
+    (ROOT / "docs" / "quizzes.md").write_text(quiz.markdown(False) + "\n", encoding="utf-8")
+    (ROOT / "docs" / "quiz_answers.md").write_text(quiz.markdown(True) + "\n", encoding="utf-8")
+    print("Built", 1 + 2 * len(LABS), "notebooks in", nbdir, "and docs/quizzes.md")
 
 
 if __name__ == "__main__":

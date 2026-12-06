@@ -292,6 +292,11 @@ In Colab the next cell prints a **public link**: send it to a manager or a produ
 (`docs/guides/lab03_for_managers.md` is a 15-minute guide for them). Choose **Manager view** at the top to hide
 token IDs and engineering settings.
 """),
+    md("## Quick check\n\nThree questions on this lab. Type your letters in the second cell; answers are explained there."),
+    code('''from llmlab import quiz
+quiz.show(3)'''),
+    code('''quiz.check(3, quiz.answers(3))''',
+         '''quiz.check(3, "")      # your answers, e.g. "b a c"'''),
     code('''from llmlab import providers
 print(providers.spend_summary())      # what this notebook has cost so far'''),
     code('''from llmlab.playground import launch
