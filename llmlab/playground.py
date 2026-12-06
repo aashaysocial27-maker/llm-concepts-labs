@@ -24,7 +24,7 @@ import warnings
 
 import pandas as pd
 
-from . import concepts, models, presets, providers, tokens
+from . import concepts, keys, models, presets, providers, tokens
 
 warnings.filterwarnings("ignore", message=".*IProgress not found.*")
 
@@ -54,7 +54,8 @@ def _side_request(user, docs, system, examples, schema, use_temp, temp, effort, 
 
 
 def _answer_md(r: providers.Result, err) -> str:
-    who = {"claude": "Claude", "local": "the open model, on this machine", "offline": "the offline demo"}[r.provider]
+    who = {"claude": "Claude", "openai": "OpenAI", "gemini": "Google Gemini", "xai": "xAI Grok",
+           "local": "the open model, on this machine", "offline": "the offline demo"}[r.provider]
     body = r.text
     if r.data is not None:
         body = "```json\n" + json.dumps(r.data, indent=2, ensure_ascii=False) + "\n```"
@@ -82,6 +83,10 @@ def _facts_table(ra, rb, per_day, manager: bool):
         rows = [r for r in rows if r[0] in keep]
     rows = [(("● " if a != b else "") + k, a, b) for k, a, b in rows]      # ● marks what changed
     return pd.DataFrame(rows, columns=["What depends on the model (● = differs between A and B)", "A", "B"])
+
+
+def _a(word: str) -> str:
+    return "an" if word[:1].lower() in "aeiou" else "a"
 
 
 def _secs(r):
@@ -121,9 +126,10 @@ def _summary(ra, rb, per_day) -> str:
 
 def compare(user, docs, per_day, view, *side_values):
     a, b, (ma, mb) = side_values[:7], side_values[7:14], side_values[14:16]
+    session = side_values[16] if len(side_values) > 16 else None
     ra_req, ea = _side_request(user, docs, *a)
     rb_req, eb = _side_request(user, docs, *b)
-    ra, rb = providers.run(ma, ra_req), providers.run(mb, rb_req)
+    ra, rb = providers.run(ma, ra_req, session), providers.run(mb, rb_req, session)
     manager = view == "Manager view"
     return (_answer_md(ra, ea), _answer_md(rb, eb), _facts_table(ra, rb, int(per_day), manager),
             _summary(ra, rb, int(per_day)), _diff_html(ra.text, rb.text),
@@ -158,10 +164,12 @@ def _tokenizer(choice, vocab):
         return tokens.train_bpe(int(vocab), name=f"Your tiny BPE ({int(vocab):,} tokens, trained just now)")
     if choice == "PowerCo tiny BPE":
         return tokens.tiny_bpe()
+    if choice == "OpenAI's tokenizer":
+        return tokens.openai_tokenizer() or tokens.open_tokenizer()
     return tokens.open_tokenizer()
 
 
-def token_view(text, repeat, choice, vocab, out_tokens, per_day, picked, view):
+def token_view(text, repeat, choice, vocab, out_tokens, per_day, picked, view, session=None):
     text = text or ""
     full = (text + "\n") * int(repeat) if int(repeat) > 1 else text
     tok = _tokenizer(choice, vocab)
@@ -171,7 +179,8 @@ def token_view(text, repeat, choice, vocab, out_tokens, per_day, picked, view):
         n = tok.count(full) if len(full) < 400_000 else n
     est = tokens.estimate(full)
     words = len(full.split())
-    claude = {k: (tokens.claude_count(full, k) if len(full) < 2_000_000 else None) for k in models.CLAUDE}
+    exact = {k: (tokens.exact_count(full, k, session) if len(full) < 2_000_000 else None)
+             for k in (picked or []) if models.get(k).provider_key}
     manager = view == "Manager view"
 
     head = (f'<div style="font:13px system-ui;color:#374151;margin:2px 0 6px"><b>{len(shown):,} tokens</b> for '
@@ -185,27 +194,32 @@ def token_view(text, repeat, choice, vocab, out_tokens, per_day, picked, view):
              f"{n / max(words, 1):.2f} tokens per word"),
             ("Estimate: characters ÷ 4 (concept 13)", f"{est:,}",
              f"{(est - n) / max(n, 1):+.0%} vs the tokenizer above")]
-    for k, c in claude.items():
-        label = f"Claude's exact count: {models.get(k).label.split(' (')[0]}"
-        rows.append((label, f"{c:,}" if c else "add an API key to see it",
-                     f"{(est - c) / c:+.0%} for the estimate" if c else "Claude's pieces are never shown, only counts"))
+    for k, c in exact.items():
+        card = models.get(k)
+        how = ("public tokenizer, no key needed" if card.provider == "openai"
+               else f"counted by {card.company}'s API")
+        missing = ("needs the tiktoken download (works in Colab)" if card.provider == "openai"
+                   else f"add a {card.company} key in 🔑 API keys to see it")
+        rows.append((f"Exact count: {card.label}", f"{c:,}" if c else "—",
+                     f"{how}; {(est - c) / c:+.0%} for the estimate" if c else missing))
     counts = pd.DataFrame(rows, columns=["Measure", "Count", "Note"])
 
     # price and context window on every chosen model, using Claude's own count when we have it
     price_rows, bars = [], []
     for k in picked or []:
         card = models.get(k)
-        tin = claude.get(k) or n
+        tin = exact.get(k) or n
         cost = card.price(tin, int(out_tokens))
         fill = (tin + int(out_tokens)) / card.context_window
         tier = ""
         if card.long_prompt_price and tin > card.long_prompt_price[0]:
             tier = f"over {card.long_prompt_price[0] // 1000}K tokens: the higher price applies"
         fits = "yes" if fill <= 1 else "NO: too long"
-        price_rows.append((card.label.split(" (")[0], f"{tin:,}" + ("" if claude.get(k) else " (est.)"),
+        price_rows.append((card.label.split(" (")[0], f"{tin:,}" + ("" if exact.get(k) else " (est.)"),
                            models.usd(cost), models.usd(cost * per_day), models.usd(cost * per_day * 30),
                            f"{fill:.2%}", fits, tier or ("no per-token price: you pay for the GPU"
-                                                         if card.provider != "claude" else "")))
+                                                         if not card.provider_key else
+                                                         "" if card.verified else "price unverified")))
         colour = "#dc2626" if fill > 1 else "#0891b2"
         bars.append(f'<div style="margin:3px 0;font:13px system-ui"><div style="display:flex;gap:8px;'
                     f'align-items:center"><span style="width:190px">{html.escape(card.label.split(" (")[0])}</span>'
@@ -235,6 +249,30 @@ def build_ui():
         with gr.Row():
             view = gr.Radio(["Manager view", "Engineer view"], value="Engineer view", label="View", scale=1)
             status = gr.Markdown(f"**Answering now:** {providers.mode()}")
+        session = gr.State({})
+        with gr.Accordion("🔑 API keys: Claude, OpenAI, Gemini, Grok (optional)", open=False) as keys_acc:
+            key_warn = gr.Markdown(visible=False)
+            gr.Markdown("Keys typed here stay in **this browser tab only**, in memory: they're never saved, and "
+                        "other people using your share link don't get them. A model without a key is answered by "
+                        "the offline demo. Keys saved in Colab Secrets work too.")
+            with gr.Row():
+                key_boxes = {p: gr.Textbox(type="password", label=f"{keys.PROVIDERS[p][2]} key",
+                                           placeholder=keys.PROVIDERS[p][3]) for p in keys.PROVIDERS}
+            use_keys = gr.Button("Use these keys", variant="primary")
+            gr.Markdown("**Model IDs.** Names and prices change often; those marked *unverified* may need updating. "
+                        "List what your key can use, then point a model slot at the right ID.")
+            with gr.Row():
+                list_provider = gr.Dropdown([(keys.PROVIDERS[p][2], p) for p in keys.PROVIDERS], value="openai",
+                                            label="Provider")
+                list_btn = gr.Button("List the models my key can use")
+            listed = gr.Dataframe(label="Models your key can use", max_height=260, visible=False)
+            with gr.Row():
+                slot = gr.Dropdown([(m.label, m.key) for m in models.MODELS.values() if m.provider_key],
+                                   label="Model slot")
+                new_id = gr.Textbox(label="Model ID to use for that slot")
+                set_id = gr.Button("Use this ID")
+            ids_msg = gr.Markdown()
+
         with gr.Accordion("Map: all 26 concepts (coloured = in this playground; grey = coming later)", open=False):
             gr.HTML(concepts.map_html(playground_labs=PLAYGROUND_LABS))
 
@@ -258,6 +296,7 @@ def build_ui():
                     with gr.Column():
                         gr.Markdown(f"### {name}")
                         m = gr.Dropdown(models.choices(), label=f"Model {name}")
+                        mw = gr.Markdown(visible=False)
                         sp = gr.Textbox(label="System prompt (concept 7)", lines=4)
                         ex = gr.Textbox(label="Few-shot examples (concept 8): 'User:' / 'Assistant:' pairs", lines=3)
                         with gr.Accordion("Engineer settings", open=False, visible=True) as acc:
@@ -268,7 +307,7 @@ def build_ui():
                             eff = gr.Dropdown(EFFORTS, value="default", label="Effort (Claude: how much it thinks)")
                             mt = gr.Slider(64, 4000, 1500, step=64, label="Max tokens")
                         sides.append(dict(model=m, system=sp, examples=ex, schema=sch, use_t=ut, temp=t, effort=eff,
-                                          max_tokens=mt, acc=acc))
+                                          max_tokens=mt, acc=acc, warn=mw))
             run_btn = gr.Button("▶ Run A and B", variant="primary")
             with gr.Row():
                 ans_a = gr.Markdown(label="Answer A", elem_classes="answer-box")
@@ -301,7 +340,7 @@ def build_ui():
             add_doc.change(lambda cur, i: (cur + "\n\n" if cur and cur.strip() else "") + presets.docs_text(i)
                            if i else cur, [docs, add_doc], docs)
             clear_docs.click(lambda: "", None, docs)
-            run_btn.click(compare, [user, docs, per_day, view] + side_inputs,
+            run_btn.click(compare, [user, docs, per_day, view] + side_inputs + [session],
                           [ans_a, ans_b, facts, summary, diff, raw_a, raw_b])
 
             def do_save(nm, sv, u, d, *vals):
@@ -329,7 +368,8 @@ def build_ui():
             text = gr.Textbox(value=list(tokens.SAMPLES.values())[0], lines=4,
                               label="Your text: type or paste anything (a prompt, a document, another language)")
             with gr.Row() as tok_row:
-                tok_choice = gr.Radio(["The open model's tokenizer", "PowerCo tiny BPE", "Train your own tiny BPE"],
+                tok_choice = gr.Radio(["The open model's tokenizer", "OpenAI's tokenizer", "PowerCo tiny BPE",
+                                       "Train your own tiny BPE"],
                                       value="The open model's tokenizer", label="Tokenizer", scale=3)
                 vocab = gr.Slider(260, 5000, 500, step=20, label="Vocabulary size (train your own)", scale=2)
             pieces = gr.HTML()
@@ -338,16 +378,76 @@ def build_ui():
             with gr.Row():
                 out_tokens = gr.Slider(0, 8000, 200, step=50, label="Answer length (output tokens)")
                 per_day_t = gr.Number(1000, label="Requests per day", precision=0)
-                picked = gr.CheckboxGroup(models.choices()[:4], value=["haiku", "sonnet", "opus", "open"],
+                picked = gr.CheckboxGroup([c for c in models.choices() if c[1] != "offline"],
+                                          value=["haiku", "opus", "gpt-small", "gemini-flash", "grok-fast", "open"],
                                           label="Models")
             price = gr.Dataframe(label="Price on each model", wrap=True)
             bars = gr.HTML()
-            tok_inputs = [text, repeat, tok_choice, vocab, out_tokens, per_day_t, picked, view]
+            tok_inputs = [text, repeat, tok_choice, vocab, out_tokens, per_day_t, picked, view, session]
             tok_outputs = [pieces, counts, price, bars]
             sample.change(lambda k: tokens.SAMPLES[k], sample, text)
             for c in [text, repeat, tok_choice, vocab, out_tokens, per_day_t, picked, view]:
                 c.change(token_view, tok_inputs, tok_outputs, show_progress="hidden")
             demo.load(token_view, tok_inputs, tok_outputs)
+
+        # ------------------------------------------------ keys
+        def apply_keys(sess, *vals):
+            sess = dict(sess or {})
+            for p, v in zip(keys.PROVIDERS, vals):
+                if v and v.strip():
+                    sess[p] = v.strip()
+            return sess, f"**Answering now:** {providers.mode(sess)}", gr.update(visible=False)
+
+        use_keys.click(apply_keys, [session] + list(key_boxes.values()), [session, status, key_warn]).then(
+            token_view, tok_inputs, tok_outputs).then(
+            lambda a, b, sess: (need_key_side(a, sess)[2], need_key_side(b, sess)[2]),
+            [sides[0]["model"], sides[1]["model"], session], [sides[0]["warn"], sides[1]["warn"]])
+
+        def do_list(p, sess):
+            try:
+                rows = providers.list_models(p, sess)
+            except Exception as e:
+                return gr.update(visible=False), f"Couldn't list models: {e}"
+            df = pd.DataFrame(rows or [{"id": "(none)"}])
+            return gr.update(value=df, visible=True), f"{len(rows)} models. Copy an ID into the box below."
+
+        list_btn.click(do_list, [list_provider, session], [listed, ids_msg])
+
+        def do_set_id(sess, k, mid):
+            if not k or not (mid or "").strip():
+                return sess, "Pick a slot and type a model ID."
+            sess = dict(sess or {})
+            sess["ids"] = dict(sess.get("ids") or {}) | {k: mid.strip()}
+            return sess, f"**{models.get(k).label}** now uses `{mid.strip()}` in this tab."
+
+        set_id.click(do_set_id, [session, slot, new_id], [session, ids_msg])
+
+        def need_key(model_key, sess):
+            """Picking a model with no key opens the key panel and says what to do."""
+            card = models.get(model_key) if model_key else None
+            p = card.provider_key if card else None
+            if not p or keys.has(p, sess):
+                return gr.update(visible=False), gr.update()
+            name, where = keys.PROVIDERS[p][2], keys.PROVIDERS[p][3]
+            return (gr.update(visible=True, value=f"⚠️ **{card.label} needs {_a(name)} {name} key.** Paste it below and click "
+                              f"**Use these keys** (get one at {where}). Until then the offline demo answers for it."),
+                    gr.update(open=True))
+
+        def need_key_side(model_key, sess):
+            top, acc = need_key(model_key, sess)
+            card = models.get(model_key) if model_key else None
+            if not card or not card.provider_key or keys.has(card.provider_key, sess):
+                return top, acc, gr.update(visible=False)
+            return top, acc, gr.update(visible=True, value=(
+                f"🔑 **Needs {_a(keys.PROVIDERS[card.provider_key][2])} {keys.PROVIDERS[card.provider_key][2]} key.** Scroll to the top: the **API keys** panel "
+                "is open. Without a key, the offline demo answers."))
+
+        for s_ in sides:
+            s_["model"].change(need_key_side, [s_["model"], session], [key_warn, keys_acc, s_["warn"]])
+        picked.change(lambda ks, sess: next((need_key(k, sess) for k in (ks or [])
+                                             if models.get(k).provider_key and not keys.has(models.get(k).provider_key, sess)),
+                                            (gr.update(visible=False), gr.update())),
+                      [picked, session], [key_warn, keys_acc])
 
         # ------------------------------------------------ view switch
         def set_view(v):

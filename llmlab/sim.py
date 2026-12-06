@@ -50,7 +50,11 @@ def best_sentences(question: str, docs: list[tuple[str, str]], n: int) -> list[t
 
 
 def _tier(model_key: str) -> int:
-    return {"haiku": 1, "sonnet": 2, "opus": 3, "open": 0}.get(model_key, 2)
+    from . import models
+    try:
+        return models.get(model_key).tier
+    except KeyError:
+        return 2
 
 
 def _few_shot_label(user: str, examples: list[tuple[str, str]]) -> str | None:
@@ -193,7 +197,8 @@ DRIFT = ["(probably)", "give or take", "as a rule of thumb", "depending on the b
 
 def _temperature(text: str, t: float | None, rng, model_key: str, notes: list) -> str:
     """Higher temperature: more varied wording, and above ~1.2 the answer starts to drift (concept 5)."""
-    if t is None or model_key in ("haiku", "sonnet", "opus"):
+    from . import models
+    if t is None or models.get(model_key).provider == "claude":
         return text
     if t > 0.5:
         for group in SYNONYMS:

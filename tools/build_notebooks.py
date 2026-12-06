@@ -50,12 +50,16 @@ everything that depends on it. You can share it with colleagues who don't code.
 | Choice | Cost | What it's for | Set up |
 |---|---|---|---|
 | **Claude** (Haiku, Sonnet, Opus) | Paid per token; a lab costs cents | Real answers, real token counts and prices | Add a key (below) |
+| **OpenAI, Gemini, Grok** | Paid per token | Compare companies on the same prompt | Add their keys the same way, or type them when asked |
 | **Small open model** (Qwen2.5 0.5B) | Free; runs on Colab's GPU | Open vs closed; temperature; what's inside a model | Section 3 |
 | **Offline demo** | Free | Lets every cell run anywhere | Nothing |
 
 **Add a Claude API key in Colab:** create a key in the Claude Console (console.anthropic.com → API keys) and set a
 monthly spend limit there. In Colab, open 🔑 **Secrets** in the left bar, add `ANTHROPIC_API_KEY`, switch on
 *Notebook access*, then run the setup cell again. Never paste a key into a notebook cell.
+
+Other companies use `OPENAI_API_KEY`, `GEMINI_API_KEY` and `XAI_API_KEY`. You don't have to add them now: when a
+cell or the playground uses a model whose key is missing, it asks you (hidden input, kept only in memory).
 
 The offline demo is **not a model**: fixed rules that react to your prompt so you can see the direction of an
 effect. Never read its answers as evidence of quality.

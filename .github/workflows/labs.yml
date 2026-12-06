@@ -13,6 +13,7 @@ jobs:
     env:
       LLMLAB_OFFLINE: "1"     # no model downloads in CI: the tiny tokenizer and the offline demo
       LLMLAB_NO_LAUNCH: "1"   # build the playground, don't serve it
+      LLMLAB_NO_PROMPT: "1"   # never ask for keys in CI
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

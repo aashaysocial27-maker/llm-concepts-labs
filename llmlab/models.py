@@ -11,11 +11,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
-@dataclass(frozen=True)
+@dataclass
 class ModelCard:
     key: str                      # short name used across the labs
     label: str                    # what the UI shows
-    provider: str                 # "claude" | "local" | "offline"
+    provider: str                 # "claude" | "openai" | "gemini" | "xai" | "local" | "offline"
     model_id: str
     weights: str                  # "closed (API only)" or "open (download and run)"
     price_in: float               # USD per million input tokens
@@ -30,6 +30,18 @@ class ModelCard:
     long_prompt_price: tuple | None = None   # (threshold tokens, price_in, price_out) above it
     cache_read: float | None = None          # USD per million cached input tokens
     notes: list = field(default_factory=list)
+    verified: bool = True                    # False: model ID, price and limits not checked against the provider
+    tier: int = 2                            # 1 small/fast, 2 mid, 3 largest (used by the offline demo)
+
+    @property
+    def provider_key(self) -> str | None:
+        """Which API key this model needs (see keys.PROVIDERS), or None."""
+        return {"claude": "anthropic", "openai": "openai", "gemini": "gemini", "xai": "xai"}.get(self.provider)
+
+    @property
+    def company(self) -> str:
+        return {"claude": "Anthropic", "openai": "OpenAI", "gemini": "Google", "xai": "xAI",
+                "local": "open model", "offline": "offline"}[self.provider]
 
     def price(self, input_tokens: int, output_tokens: int, cached_tokens: int = 0) -> float:
         """USD for one request. Cached tokens are input tokens read from the prompt cache."""
@@ -46,7 +58,7 @@ MODELS: dict[str, ModelCard] = {
         "closed (API only)", 0.10, 0.50, 1_000_000, 128_000, True,
         "Adaptive thinking, on by default; effort low to max", "effort (no temperature or top-p)",
         "Anthropic's servers, through the API", "fastest Claude",
-        long_prompt_price=(100_000, 0.50, 2.50),
+        long_prompt_price=(100_000, 0.50, 2.50), tier=1,
         notes=["Its tokenizer counts the same text as about 30% more tokens than Claude Haiku 4.5."]),
     "sonnet": ModelCard(
         "sonnet", "Claude Sonnet 5.5 (balanced)", "claude", "claude-sonnet-5-5",
@@ -57,12 +69,49 @@ MODELS: dict[str, ModelCard] = {
         "opus", "Claude Opus 5.5 (most capable)", "claude", "claude-opus-5-5",
         "closed (API only)", 4.00, 20.00, 1_000_000, 128_000, True,
         "Always thinks first; effort controls how much (default medium)", "effort (no temperature or top-p)",
-        "Anthropic's servers, through the API", "slower: thinks before answering", cache_read=0.20),
+        "Anthropic's servers, through the API", "slower: thinks before answering", cache_read=0.20, tier=3),
+    # ---- Other providers. Their model names and prices change often and could not be checked from the build
+    # machine: IDs, prices and limits below are a starting point (aggregator sites, December 2026), marked
+    # "unverified". With a key, the playground's 🔑 panel lists the models your key can use; pick from there, and
+    # check prices on each provider's pricing page.
+    "gpt-small": ModelCard(
+        "gpt-small", "OpenAI small (GPT-6 Luna)", "openai", "gpt-6-luna",
+        "closed (API only)", 0.10, 0.50, 400_000, 128_000, True,
+        "Reasoning models think first; reasoning_effort controls how much",
+        "reasoning effort; temperature only on some models", "OpenAI's servers, through the API", "fast",
+        verified=False, tier=1),
+    "gpt-large": ModelCard(
+        "gpt-large", "OpenAI large (GPT-6.2 Sol)", "openai", "gpt-6.2-sol",
+        "closed (API only)", 2.00, 10.00, 400_000, 128_000, True,
+        "Reasoning model: thinks first; reasoning_effort controls how much",
+        "reasoning effort; temperature only on some models", "OpenAI's servers, through the API", "medium",
+        verified=False, tier=2),
+    "gemini-flash": ModelCard(
+        "gemini-flash", "Gemini Flash-Lite (3.1)", "gemini", "gemini-3.1-flash-lite",
+        "closed (API only)", 0.25, 1.50, 1_000_000, 64_000, True,
+        "Thinking with a thinking level", "temperature, top-p, thinking level", "Google's servers, through the API",
+        "fast", verified=False, tier=1),
+    "gemini-pro": ModelCard(
+        "gemini-pro", "Gemini Pro (3.1)", "gemini", "gemini-3.1-pro-preview",
+        "closed (API only)", 2.00, 12.00, 1_000_000, 64_000, True,
+        "Always thinks first; thinking level controls how much", "temperature, top-p, thinking level",
+        "Google's servers, through the API", "slower: thinks before answering",
+        long_prompt_price=(200_000, 4.00, 18.00), verified=False, tier=3),
+    "grok-fast": ModelCard(
+        "grok-fast", "Grok 4.3 (xAI, cheaper)", "xai", "grok-4.3",
+        "closed (API only)", 1.25, 2.50, 1_000_000, 64_000, True,
+        "Reasoning on some models", "temperature, top-p; reasoning effort on some models",
+        "xAI's servers, through the API", "fast", verified=False, tier=1),
+    "grok": ModelCard(
+        "grok", "Grok 4.7 (xAI flagship)", "xai", "grok-4.7",
+        "closed (API only)", 2.00, 6.00, 500_000, 64_000, True,
+        "Thinks first", "temperature, top-p; reasoning effort on some models",
+        "xAI's servers, through the API", "medium", long_prompt_price=(200_000, 4.00, 12.00), verified=False, tier=3),
     "open": ModelCard(
         "open", "Qwen2.5 0.5B Instruct (small open model)", "local", "Qwen/Qwen2.5-0.5B-Instruct",
         "open (download and run, Apache 2.0)", 0.0, 0.0, 32_768, 8_192, False,
         "None: answers straight away", "temperature, top-p, max tokens",
-        "your own GPU (Colab's free T4 works)", "fast on a GPU, slow on a CPU",
+        "your own GPU (Colab's free T4 works)", "fast on a GPU, slow on a CPU", tier=0,
         notes=["No per-token price, but you pay for the GPU and you run it yourself.",
                "Half a billion parameters: fine for demos, much weaker than any Claude model."]),
     "offline": ModelCard(
@@ -75,6 +124,13 @@ MODELS: dict[str, ModelCard] = {
 }
 
 CLAUDE = ["haiku", "sonnet", "opus"]
+API_MODELS = [k for k, m in MODELS.items() if m.provider in ("claude", "openai", "gemini", "xai")]
+
+
+def set_model_id(key: str, model_id: str) -> None:
+    """Point a slot at another model ID, e.g. one listed for your key: models.set_model_id("gpt-small", "...")."""
+    if model_id:
+        MODELS[key].model_id = model_id.strip()
 
 
 def get(key: str) -> ModelCard:
@@ -99,11 +155,13 @@ def facts(key: str, input_tokens: int = 0, output_tokens: int = 0, per_day: int 
         "Model": m.label,
         "Weights": m.weights,
         "Runs on": m.runs_on,
-        "Price per million tokens (in / out)": ("no per-token price" if m.provider != "claude"
-                                                else f"${m.price_in:g} / ${m.price_out:g}"),
+        "Company": m.company,
+        "Price per million tokens (in / out)": ("no per-token price" if m.provider_key is None
+                                                else f"${m.price_in:g} / ${m.price_out:g}"
+                                                + ("" if m.verified else " (unverified: check the pricing page)")),
         "This answer costs": _usd(cost),
         f"{per_day:,} answers a day cost (30 days)": _usd(cost * per_day * 30),
-        "Context window": f"{m.context_window:,} tokens",
+        "Context window": f"{m.context_window:,} tokens" + ("" if m.verified else " (unverified)"),
         "Longest answer": f"{m.max_output:,} tokens",
         "Reads images": "yes" if m.images else "no",
         "Thinks before answering": m.reasoning,

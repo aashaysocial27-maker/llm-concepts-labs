@@ -22,7 +22,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import models, sim, tokens
+from . import keys, models, sim, tokens
 
 
 @dataclass
@@ -195,24 +195,21 @@ def _claude_payload(req: Request, card: models.ModelCard) -> dict:
     return kw
 
 
-def _run_claude(req: Request, card: models.ModelCard) -> Result:
+def _run_claude(req: Request, card: models.ModelCard, api_key: str, model_id: str) -> Result:
     import anthropic
     notes = []
     if req.temperature is not None or req.top_p is not None:
         notes.append(f"{card.label.split(' (')[0]} doesn't accept temperature or top-p: not sent")
-    kw = _claude_payload(req, card)
+    kw = _claude_payload(req, card) | {"model": model_id}
     t0 = time.time()
-    r = anthropic.Anthropic().messages.create(**kw)
+    r = anthropic.Anthropic(api_key=api_key).messages.create(**kw)
     latency = time.time() - t0
     text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text").strip()
     if r.stop_reason == "max_tokens":
         notes.append("stopped at max tokens: the answer is cut off")
     if r.stop_reason == "refusal":
         notes.append("the model declined to answer")
-    visible = tokens.estimate(text)
-    if r.usage.output_tokens > 2 * visible + 20:
-        notes.append(f"{r.usage.output_tokens} output tokens for about {visible} visible ones: "
-                     "the rest is thinking you pay for but don't see (concept 19)")
+    _thinking_note(notes, r.usage.output_tokens, text)
     data = _parse_json(text) if req.schema else None
     cost = card.price(r.usage.input_tokens, r.usage.output_tokens)
     sent = {k: v for k, v in kw.items() if k != "messages"} | {"messages": build_messages(req)["messages"]}
@@ -220,9 +217,169 @@ def _run_claude(req: Request, card: models.ModelCard) -> Result:
                   cost, notes, data, sent)
 
 
+def _thinking_note(notes, output_tokens, text, thinking_tokens=None):
+    visible = tokens.estimate(text)
+    if thinking_tokens:
+        notes.append(f"{thinking_tokens} of the {output_tokens} output tokens were thinking you pay for but don't "
+                     "see (concept 19)")
+    elif output_tokens > 2 * visible + 20:
+        notes.append(f"{output_tokens} output tokens for about {visible} visible ones: the rest is thinking you pay "
+                     "for but don't see (concept 19)")
+
+
+def _image_data_url(path: str) -> str:
+    media = "image/png" if path.lower().endswith(".png") else "image/jpeg"
+    return f"data:{media};base64," + base64.standard_b64encode(Path(path).read_bytes()).decode()
+
+
+# ------------------------------------------------------------------ OpenAI and xAI (the same Chat Completions API)
+XAI_BASE_URL = "https://api.x.ai/v1"
+
+
+def _openai_client(provider: str, api_key: str):
+    from openai import OpenAI
+    return OpenAI(api_key=api_key, base_url=XAI_BASE_URL) if provider == "xai" else OpenAI(api_key=api_key)
+
+
+def _run_openai_compatible(req: Request, card: models.ModelCard, api_key: str, model_id: str) -> Result:
+    """OpenAI and xAI. Settings a model rejects (temperature on reasoning models, for example) are dropped and
+    the request is retried once; the notes say which."""
+    import openai
+    notes = []
+    msgs = [{"role": "system", "content": req.system}] if req.system else []
+    for u, a in req.examples:
+        msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": a}]
+    content = user_content(req)
+    if req.image:
+        content = [{"type": "image_url", "image_url": {"url": _image_data_url(req.image)}},
+                   {"type": "text", "text": content}]
+    msgs.append({"role": "user", "content": content})
+    kw = {"model": model_id, "messages": msgs, "max_completion_tokens": req.max_tokens}
+    if req.temperature is not None:
+        kw["temperature"] = req.temperature
+    if req.top_p is not None:
+        kw["top_p"] = req.top_p
+    if req.effort:
+        kw["reasoning_effort"] = {"max": "high", "xhigh": "high"}.get(req.effort, req.effort)
+    if req.schema:
+        kw["response_format"] = {"type": "json_schema",
+                                 "json_schema": {"name": "answer", "schema": req.schema, "strict": True}}
+    client = _openai_client(card.provider, api_key)
+    t0 = time.time()
+    for _ in range(4):                               # drop one rejected setting at a time
+        try:
+            r = client.chat.completions.create(**kw)
+            break
+        except openai.BadRequestError as e:
+            msg = str(e).lower()
+            dropped = next((k for k in ("temperature", "top_p", "reasoning_effort", "response_format")
+                            if k in kw and k in msg), None)
+            if dropped is None:
+                raise
+            kw.pop(dropped)
+            notes.append(f"this model rejected `{dropped}`: sent without it")
+            if dropped == "response_format":
+                msgs[0:0] = [{"role": "system", "content": "Reply with JSON only, matching this schema:\n"
+                              + json.dumps(req.schema)}]
+    latency = time.time() - t0
+    choice = r.choices[0]
+    text = (choice.message.content or "").strip()
+    if choice.finish_reason == "length":
+        notes.append("stopped at max tokens: the answer is cut off")
+    u = r.usage
+    tin, tout = (u.prompt_tokens, u.completion_tokens) if u else (tokens.estimate(prompt_text(req)), 0)
+    details = getattr(u, "completion_tokens_details", None)
+    _thinking_note(notes, tout, text, getattr(details, "reasoning_tokens", None) if details else None)
+    data = _parse_json(text) if req.schema else None
+    if req.schema and data is None:
+        notes.append("the answer is not valid JSON")
+    sent = {k: v for k, v in kw.items() if k != "messages"} | {"messages": build_messages(req)["messages"]}
+    return Result(text, card.key, card.provider, tin, tout, u is not None, latency, False, card.price(tin, tout),
+                  notes, data, sent)
+
+
+# ------------------------------------------------------------------ Gemini
+def _run_gemini(req: Request, card: models.ModelCard, api_key: str, model_id: str) -> Result:
+    from google import genai
+    from google.genai import types
+    notes = []
+    contents = []
+    for u, a in req.examples:
+        contents += [types.Content(role="user", parts=[types.Part.from_text(text=u)]),
+                     types.Content(role="model", parts=[types.Part.from_text(text=a)])]
+    parts = [types.Part.from_text(text=user_content(req))]
+    if req.image:
+        media = "image/png" if req.image.lower().endswith(".png") else "image/jpeg"
+        parts.insert(0, types.Part.from_bytes(data=Path(req.image).read_bytes(), mime_type=media))
+    contents.append(types.Content(role="user", parts=parts))
+    cfg = {"max_output_tokens": req.max_tokens}
+    if req.system:
+        cfg["system_instruction"] = req.system
+    if req.temperature is not None:
+        cfg["temperature"] = req.temperature
+    if req.top_p is not None:
+        cfg["top_p"] = req.top_p
+    if req.effort:
+        level = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "HIGH", "max": "HIGH"}[req.effort]
+        cfg["thinking_config"] = types.ThinkingConfig(thinking_level=level)
+    if req.schema:
+        cfg["response_mime_type"] = "application/json"
+        cfg["response_json_schema"] = req.schema
+    client = genai.Client(api_key=api_key)
+    t0 = time.time()
+    try:
+        r = client.models.generate_content(model=model_id, contents=contents, config=types.GenerateContentConfig(**cfg))
+    except Exception as e:
+        if "thinking" not in str(e).lower() or "thinking_config" not in cfg:
+            raise
+        cfg.pop("thinking_config")
+        notes.append("this model rejected the thinking level: sent without it")
+        r = client.models.generate_content(model=model_id, contents=contents, config=types.GenerateContentConfig(**cfg))
+    latency = time.time() - t0
+    text = (r.text or "").strip()
+    um = r.usage_metadata
+    tin = getattr(um, "prompt_token_count", None) or 0
+    thoughts = getattr(um, "thoughts_token_count", None) or 0
+    tout = (getattr(um, "candidates_token_count", None) or 0) + thoughts
+    _thinking_note(notes, tout, text, thoughts or None)
+    fr = str(getattr(r.candidates[0], "finish_reason", "")) if r.candidates else ""
+    if "MAX_TOKENS" in fr:
+        notes.append("stopped at max tokens: the answer is cut off")
+    data = _parse_json(text) if req.schema else None
+    sent = {"model": model_id, "config": {k: (v if k != "thinking_config" else str(v)) for k, v in cfg.items()},
+            "messages": build_messages(req)["messages"]}
+    return Result(text, card.key, "gemini", tin, tout, um is not None, latency, False, card.price(tin, tout),
+                  notes, data, sent)
+
+
+# ------------------------------------------------------------------ listing models (with a key)
+def list_models(provider: str, session: dict | None = None) -> list[dict]:
+    """The models your key can use: [{"id", "input_limit", "output_limit"}]. Limits only where the API gives them."""
+    key = keys.get(provider, session)
+    if not key:
+        raise RuntimeError(f"no {keys.PROVIDERS[provider][2]} key")
+    if provider == "anthropic":
+        import anthropic
+        client = anthropic.Anthropic(api_key=key)
+        return [{"id": m.id, "input_limit": getattr(m, "max_input_tokens", None),
+                 "output_limit": getattr(m, "max_tokens", None)} for m in client.models.list()]
+    if provider in ("openai", "xai"):
+        client = _openai_client(provider, key)
+        return sorted(({"id": m.id, "input_limit": None, "output_limit": None} for m in client.models.list()),
+                      key=lambda d: d["id"])
+    if provider == "gemini":
+        from google import genai
+        out, client = [], genai.Client(api_key=key)     # keep a reference: a closed client can't send
+        for m in client.models.list():
+            if not m.supported_actions or "generateContent" in m.supported_actions:
+                out.append({"id": m.name.removeprefix("models/"), "input_limit": m.input_token_limit,
+                            "output_limit": m.output_token_limit})
+        return out
+    return []
+
+
 # ------------------------------------------------------------------ offline demo
-SIM_SPEED = {"haiku": (0.5, 250), "sonnet": (1.2, 120), "opus": (3.0, 70), "open": (0.2, 60),
-             "offline": (0.0, 1000)}   # (seconds before the first token, tokens per second): rough, illustrative
+SIM_SPEED = {1: (0.5, 250), 2: (1.2, 120), 3: (3.0, 70), 0: (0.2, 60)}   # tier: (s to first token, tokens/s)
 
 
 def _run_offline(req: Request, key: str, why: str | None = None) -> Result:
@@ -230,19 +387,18 @@ def _run_offline(req: Request, key: str, why: str | None = None) -> Result:
     text, notes = sim.answer(req, key)
     tok = tokens.open_tokenizer()
     tin, tout = tok.count(prompt_text(req)), tok.count(text)
-    if key == "opus" or (key in ("haiku", "sonnet") and req.effort in ("high", "xhigh", "max")):
-        thinking = {"opus": 180}.get(key, 120) * (2 if req.effort in ("xhigh", "max") else 1)
+    if card.provider_key and (card.tier == 3 or req.effort in ("high", "xhigh", "max")):
+        thinking = (180 if card.tier == 3 else 120) * (2 if req.effort in ("xhigh", "max") else 1)
         tout += thinking
         notes.append(f"thought before answering: about {thinking} extra output tokens you pay for but don't see "
                      "(simulated; concept 19)")
-    first, tps = SIM_SPEED.get(key, (0.5, 100))
+    first, tps = (0.0, 1000) if key == "offline" else SIM_SPEED.get(card.tier, (0.5, 100))
     latency = first + tout / tps
-    if key in models.CLAUDE:
-        if req.temperature is not None or req.top_p is not None:
-            notes.append(f"{card.label.split(' (')[0]} doesn't accept temperature or top-p: not sent")
-        cost = card.price(tin, tout)
-    else:
-        cost = 0.0
+    if card.provider == "claude" and (req.temperature is not None or req.top_p is not None):
+        notes.append(f"{card.label.split(' (')[0]} doesn't accept temperature or top-p: not sent")
+    if card.provider == "openai" and req.temperature is not None:
+        notes.append("OpenAI reasoning models may reject temperature; with a key you'll see what this one does")
+    cost = card.price(tin, tout) if card.provider_key else 0.0
     if req.image and not card.images:
         notes.append("this model can't read images: the image was not sent")
     head = "offline demo: simulated answer" + (f" ({why})" if why else "")
@@ -251,16 +407,36 @@ def _run_offline(req: Request, key: str, why: str | None = None) -> Result:
                   build_messages(req))
 
 
-def run(model_key: str, req: Request) -> Result:
-    """Answer one request with the chosen model, falling back to the offline demo when it can't run."""
+_RUNNERS = {"claude": _run_claude, "openai": _run_openai_compatible, "xai": _run_openai_compatible,
+            "gemini": _run_gemini}
+
+
+def model_id_for(card: models.ModelCard, session: dict | None = None) -> str:
+    return ((session or {}).get("ids") or {}).get(card.key) or card.model_id
+
+
+def run(model_key: str, req: Request, session: dict | None = None) -> Result:
+    """Answer one request with the chosen model, falling back to the offline demo when it can't run.
+
+    `session` holds keys and model IDs typed in one browser tab of the playground: {"openai": "...", "ids": {...}}.
+    """
     card = models.get(model_key)
-    if card.provider == "claude":
-        if not tokens.has_claude_key():
-            return _run_offline(req, card.key, "no Claude API key")
+    if card.provider in _RUNNERS:
+        provider_key = card.provider_key
+        name = keys.PROVIDERS[provider_key][2]
+        api_key = keys.get(provider_key, session)
+        if not api_key:
+            return _run_offline(req, card.key, f"no {name} API key")
+        mid = model_id_for(card, session)
         try:
-            return _run_claude(req, card)
+            return _RUNNERS[card.provider](req, card, api_key, mid)
         except Exception as e:
-            return _run_offline(req, card.key, f"Claude call failed: {type(e).__name__}")
+            r = _run_offline(req, card.key, f"{name} call failed: {type(e).__name__}")
+            hint = (f"model ID '{mid}' wasn't found for your key: open 🔑 API keys and pick one from the list"
+                    if "notfound" in type(e).__name__.lower() or "not found" in str(e).lower()
+                    else str(e)[:200])
+            r.notes.insert(1, hint)
+            return r
     if card.provider == "local":
         if not open_model_ready():
             return _run_offline(req, card.key, "open model not loaded")
@@ -271,12 +447,8 @@ def run(model_key: str, req: Request) -> Result:
     return _run_offline(req, "offline")
 
 
-def mode() -> str:
+def mode(session: dict | None = None) -> str:
     """One line: what will answer right now."""
-    claude = "Claude (your key)" if tokens.has_claude_key() else "no Claude key: Claude choices use the offline demo"
-    opn = "open model loaded" if open_model_ready() else "open model not loaded"
-    return f"{claude} · {opn}"
-
-
-def env_note() -> str:
-    return os.environ.get("LLMLAB_NOTE", "")
+    ks = " · ".join(f"{keys.PROVIDERS[p][2]} {'✅' if keys.has(p, session) else '—'}" for p in keys.PROVIDERS)
+    opn = "open model loaded ✅" if open_model_ready() else "open model not loaded"
+    return f"keys: {ks} · {opn}. Without a key, that model is answered by the offline demo."

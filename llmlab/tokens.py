@@ -136,33 +136,90 @@ def estimate(text: str) -> int:
 
 
 def has_claude_key() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    from . import keys
+    return keys.has("anthropic")
 
 
 _count_cache: dict = {}
 
 
-def claude_count(text: str, model_key: str = "haiku", system: str | None = None) -> int | None:
-    """Claude's exact count for this text sent as one user message (free API call). None without a key.
+def exact_count(text: str, model_key: str, session: dict | None = None) -> int | None:
+    """The model's own token count for this text, sent as one user message. None if it can't be had (no key).
 
-    The count includes a few tokens of message wrapping, so even "hi" is more than one token.
+    Claude, Gemini and Grok count through their APIs (free calls; Claude's count includes a few tokens of message
+    wrapping). OpenAI's tokenizer is public, so it counts here with no key and no call.
     """
-    if not has_claude_key() or not text:
+    from . import keys, models, providers
+    card = models.get(model_key)
+    mid = providers.model_id_for(card, session)
+    if card.provider == "openai":
+        tok = openai_tokenizer()
+        return tok.count(text) if tok else None
+    p = card.provider_key
+    if not p or not text or not keys.has(p, session):
         return None
-    from . import models
-    mid = models.get(model_key).model_id
-    key = (text, mid, system)
-    if key not in _count_cache:
-        try:
+    ck = (text, card.provider, mid)
+    if ck in _count_cache:
+        return _count_cache[ck]
+    api_key = keys.get(p, session)
+    try:
+        if card.provider == "claude":
             import anthropic
-            kw = {"system": system} if system else {}
-            r = anthropic.Anthropic().messages.count_tokens(
-                model=mid, messages=[{"role": "user", "content": text}], **kw)
-            _count_cache[key] = r.input_tokens
-        except Exception as e:  # a bad key or no network: say so rather than crash a lesson
-            print(f"Claude token count failed ({type(e).__name__}); showing estimates only.")
+            client = anthropic.Anthropic(api_key=api_key)
+            n = client.messages.count_tokens(
+                model=mid, messages=[{"role": "user", "content": text}]).input_tokens
+        elif card.provider == "gemini":
+            from google import genai
+            client = genai.Client(api_key=api_key)     # keep a reference: a closed client can't send
+            n = client.models.count_tokens(model=mid, contents=text).total_tokens
+        elif card.provider == "xai":
+            import httpx
+            r = httpx.post(providers.XAI_BASE_URL + "/tokenize-text", json={"text": text, "model": mid},
+                           headers={"Authorization": f"Bearer {api_key}"}, timeout=30)
+            r.raise_for_status()
+            n = len(r.json()["token_ids"])
+        else:
             return None
-    return _count_cache[key]
+    except Exception as e:  # a bad key, an unknown model ID or no network: say so, don't crash a lesson
+        print(f"{models.get(model_key).label}: token count failed ({type(e).__name__}: {str(e)[:120]}); "
+              "showing estimates only.")
+        return None
+    _count_cache[ck] = n
+    return n
+
+
+def claude_count(text: str, model_key: str = "haiku", system: str | None = None) -> int | None:
+    """Claude's exact count for this text (kept for the notebooks). None without a key."""
+    return exact_count(text, model_key)
+
+
+@lru_cache(maxsize=1)
+def openai_tokenizer() -> Tokenizer | None:
+    """OpenAI's public tokenizer (o200k_base, via tiktoken): real pieces of a closed model. Downloads once."""
+    if os.environ.get("LLMLAB_OFFLINE") == "1":
+        return None
+    try:
+        import tiktoken
+        enc = tiktoken.get_encoding("o200k_base")
+    except Exception:
+        return None
+
+    def encode(text):
+        ids = enc.encode(text, disallowed_special=())
+        out, pos, pending = [], 0, b""
+        for i in ids:
+            pending += enc.decode_single_token_bytes(i)
+            try:
+                piece = pending.decode("utf-8")
+                pending = b""
+            except UnicodeDecodeError:        # part of a multi-byte character: show it on the last byte token
+                piece = ""
+            out.append(Piece(piece, int(i), pos, pos + len(piece)))
+            pos += len(piece)
+        return out
+
+    return Tokenizer("OpenAI o200k_base (a closed model's real tokenizer)", encode, enc.n_vocab,
+                     "byte-level BPE, about 200,000 tokens")
 
 
 # ------------------------------------------------------------------ showing tokens

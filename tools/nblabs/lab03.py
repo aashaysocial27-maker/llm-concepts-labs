@@ -44,7 +44,7 @@ Claude's tokenizer isn't public: Claude tells you *how many* tokens, never *whic
 tokenizer of a small **open model** (Qwen2.5, downloaded in Colab). With no network, you get the *PowerCo tiny BPE*:
 a real tokenizer of the same kind, trained in a second on PowerCo's help articles.
 """),
-    code('''from llmlab import tokens
+    code('''from llmlab import models, tokens
 
 tok = tokens.open_tokenizer()
 print(tok)
@@ -143,16 +143,31 @@ print(f"Measured: {chars_per_token:.2f} English characters per token, "
       f"{tokens_per_other_char:.2f} tokens per non-English character")
 better_estimate = checks.check_better_estimate(better_estimate, tok, chars_per_token, tokens_per_other_char)'''),
     md("""
-### Claude's own count
+### The models' own counts
 
-Estimates are for planning. For the exact number, ask the model's API: counting is free. Different models use
-different tokenizers, so **the same text has different counts on different models** (Claude Haiku 5.5's tokenizer,
-for example, counts about 30% more tokens than Claude Haiku 4.5's). With no key, this cell says so and moves on.
+Estimates are for planning. For the exact number, ask the model's own tokenizer. Different companies' models
+cut the same text differently, so **the same text has a different count on every model** (Claude Haiku 5.5's
+tokenizer, for example, counts about 30% more tokens than Claude Haiku 4.5's).
+
+- **OpenAI**'s tokenizer is public: it counts here, with no key, and you can even see its pieces.
+- **Claude, Gemini and Grok** count through their APIs (free calls), so they need a key.
+
+The next cell asks for any key you don't have yet (hidden input; press Enter to skip that company).
 """),
-    code('''asha = tokens.SAMPLES["Asha's question (English)"]
-for m in ["haiku", "sonnet", "opus"]:
-    exact = tokens.claude_count(asha, m)
-    print(f"{m:7} exact: {exact if exact else 'add a key to see it':>20}   4-characters estimate: {tokens.estimate(asha)}")'''),
+    code('''from llmlab import keys
+compare_models = ["haiku", "opus", "gpt-small", "gemini-flash", "grok-fast"]
+keys.need(*compare_models)
+
+asha = tokens.SAMPLES["Asha's question (English)"]
+for m in compare_models:
+    exact = tokens.exact_count(asha, m)
+    print(f"{models.get(m).label:34} exact: {exact if exact else 'no key / not available':>24}   "
+          f"4-characters estimate: {tokens.estimate(asha)}")'''),
+    code('''gpt_tok = tokens.openai_tokenizer()      # a closed model's real pieces (needs a one-time download)
+if gpt_tok:
+    tokens.show(tokens.SAMPLES["Hindi"], gpt_tok)
+else:
+    print("OpenAI's tokenizer couldn't be downloaded here; in Colab it can.")'''),
     md("> **Takeaway (13):** estimate to plan, measure to decide. The 4-characters rule is English-only."),
     # ---------------------------------------------------------------- C
     md(f"""

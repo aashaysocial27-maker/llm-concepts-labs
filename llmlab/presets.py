@@ -99,6 +99,14 @@ PRESETS = {
         "Same prompt, two Claude models. Compare price, speed, thinking and the answer.", [16, 19],
         ASHA, docs_text("duplicate-payments"),
         side("haiku", POWERCO_SYSTEM), side("opus", POWERCO_SYSTEM)),
+    "Two companies: Claude Haiku vs OpenAI small": (
+        "Same prompt, two companies' cheap models. Pick any pair from the model menus; you'll be asked for a key.",
+        [16, 21], ASHA, docs_text("duplicate-payments"),
+        side("haiku", POWERCO_SYSTEM), side("gpt-small", POWERCO_SYSTEM)),
+    "Two companies: Gemini Pro vs Grok": (
+        "Two more providers' larger models, same prompt and document.", [16, 19],
+        ASHA, docs_text("duplicate-payments"),
+        side("gemini-pro", POWERCO_SYSTEM), side("grok", POWERCO_SYSTEM)),
     "Open vs closed: Haiku vs the small open model": (
         "A rented closed model against a free open one you run yourself.", [21, 22, 16],
         ASHA, docs_text("duplicate-payments"),

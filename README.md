@@ -22,9 +22,21 @@ tab does the same.
 
 | Choice | Cost | Notes |
 |---|---|---|
-| Claude Haiku 5.5, Sonnet 5.5, Opus 5.5 | per token | Add `ANTHROPIC_API_KEY` in Colab's 🔑 Secrets. Exact token counts and prices. |
+| Claude Haiku 5.5, Sonnet 5.5, Opus 5.5 | per token | Key: `ANTHROPIC_API_KEY`. Exact token counts and prices. |
+| OpenAI (small, large) | per token | Key: `OPENAI_API_KEY`. Its tokenizer is public, so you also see its real token pieces. |
+| Google Gemini (Flash-Lite, Pro) | per token | Key: `GEMINI_API_KEY`. Exact counts through the API. |
+| xAI Grok (4.3, 4.7) | per token | Key: `XAI_API_KEY`. Exact counts through the API. |
 | Qwen2.5 0.5B Instruct (open model) | free | Downloaded in Colab and run on its free GPU. Used where only an open model can show it: temperature, internals, fine-tuning. |
 | Offline demo | free | **Not a model.** Fixed rules that react to your prompt, so every cell runs with no key and no GPU. Shows the direction of an effect, never real quality. |
+
+**Keys:** save them in Colab's 🔑 Secrets under the names above, or don't: when you pick a model without a key,
+the notebook asks for it (hidden input) and the playground opens its 🔑 panel. Keys typed in the playground stay in
+your browser tab, in memory only. Press Enter / leave it empty to use the offline demo for that model.
+
+**Model names and prices for OpenAI, Gemini and Grok are marked *unverified*:** they change often and couldn't be
+checked when this was built. With a key, the playground's 🔑 panel lists the models your key can use and lets you
+point each slot at the right ID; check prices on each provider's pricing page. Settings a model rejects (temperature
+on reasoning models, for example) are dropped and retried, and the answer's notes say so.
 
 Honest limits: Claude 5.5 models don't accept temperature or top-p (the playground says so when you set them), and
 Claude reports token *counts*, never the pieces; the pieces you see come from an open tokenizer.

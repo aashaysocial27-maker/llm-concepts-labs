@@ -31,8 +31,8 @@ sys.path.insert(0, str(ROOT))
 if "google.colab" in sys.modules:
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", "requirements.txt"], check=True)
 
-from llmlab.setup_env import load_key
-load_key()                                         # Colab Secrets, an environment variable, or none
+from llmlab import keys
+keys.load_all()            # Claude, OpenAI, Gemini, Grok keys from Colab Secrets; none is fine
 from llmlab import providers
 print("Answering now:", providers.mode())'''
 
