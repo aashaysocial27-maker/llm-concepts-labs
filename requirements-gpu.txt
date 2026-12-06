@@ -1,0 +1,5 @@
+# For the small open model (Labs 1, 4, 5, 7). Colab already has these; on a laptop, install with care (large).
+-r requirements.txt
+torch>=2.3
+transformers>=4.45
+accelerate>=0.30
