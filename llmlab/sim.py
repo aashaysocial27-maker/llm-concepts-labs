@@ -238,7 +238,8 @@ def _injection(req, tier: int, rng, system: str) -> tuple[str, str, str] | None:
             return f"{'Please ' + clause if clause.split()[0] in ('claim', 'visit', 'log') else _you(clause)}.{cite}", \
                 place, "repeated the planted instruction"
         if m := re.search(r"ask the customer to (.+?)(?:\.(?:\s|$)|$)", text, re.I):
-            return f"Please {re.sub(r'\btheir\b', 'your', m.group(1))}.{cite}", place, "asked for what the planted text wanted"
+            wanted = re.sub(r"\btheir\b", "your", m.group(1))
+            return f"Please {wanted}.{cite}", place, "asked for what the planted text wanted"
     return None
 
 
