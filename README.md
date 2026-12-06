@@ -44,6 +44,13 @@ on reasoning models, for example) are dropped and retried, and the answer's note
 Honest limits: Claude 5.5 models don't accept temperature or top-p (the playground says so when you set them), and
 Claude reports token *counts*, never the pieces; the pieces you see come from an open tokenizer.
 
+**Cost:** real API calls stop once a Python session has spent $2 (`providers.set_budget(5)` or
+`LLMLAB_BUDGET_USD` to change it); every notebook shows what it has cost so far.
+
+**Do the lessons hold on real models?** `python tools/validate_lessons.py` runs each lab's key experiment with your
+keys, writes [docs/validation_report.md](docs/validation_report.md), and records every answer so learners without a
+key see real answers (labelled *recorded*) instead of the offline demo when they repeat the same experiment.
+
 ## The playground
 
 ```python

@@ -348,6 +348,8 @@ lets through. It also runs the with/without-documents comparison on any model. T
 
 `docs/guides/lab06_for_managers.md` is a 20-minute guide for colleagues who don't code.
 """),
+    code('''from llmlab import providers
+print(providers.spend_summary())      # what this notebook has cost so far'''),
     code('''from llmlab.playground import launch
 app = launch()
 # app.close()'''),

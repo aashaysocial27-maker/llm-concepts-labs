@@ -407,6 +407,8 @@ print("Cheapest that PASSES 75%:", (lambda p: models.get(p).label if p else "non
 
 `docs/guides/lab01_for_managers.md` is a 15-minute guide for colleagues who don't code.
 """),
+    code('''from llmlab import providers
+print(providers.spend_summary())      # what this notebook has cost so far'''),
     code('''from llmlab.playground import launch
 app = launch()          # in Colab: a public link; elsewhere http://127.0.0.1:7860
 # app.close()'''),

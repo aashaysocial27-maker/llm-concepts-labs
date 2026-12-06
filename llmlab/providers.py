@@ -465,10 +465,52 @@ def model_id_for(card: models.ModelCard, session: dict | None = None) -> str:
     return ((session or {}).get("ids") or {}).get(card.key) or card.model_id
 
 
+# ------------------------------------------------------------------ spending cap (real calls only)
+SPEND = {"usd": 0.0, "calls": 0}
+
+
+def budget() -> float:
+    """The most this Python session may spend on real API calls (LLMLAB_BUDGET_USD, default $2)."""
+    try:
+        return float(os.environ.get("LLMLAB_BUDGET_USD", "2"))
+    except ValueError:
+        return 2.0
+
+
+def set_budget(usd: float) -> None:
+    os.environ["LLMLAB_BUDGET_USD"] = str(usd)
+
+
+def spend_summary() -> str:
+    return (f"Spent on real API calls this session: ${SPEND['usd']:.4f} in {SPEND['calls']} calls "
+            f"(cap ${budget():.2f}; change it with providers.set_budget(...))")
+
+
+def _real(model_key, req, run_it) -> Result:
+    from . import recorded
+    if SPEND["usd"] >= budget():
+        r = _run_offline(req, model_key, f"spending cap of ${budget():.2f} reached")
+        r.notes.insert(1, "raise the cap with providers.set_budget(5) or LLMLAB_BUDGET_USD")
+        return r
+    r = run_it()
+    if r.provider != "offline":
+        SPEND["usd"] += r.cost_usd
+        SPEND["calls"] += 1
+        recorded.save(model_key, req, r)
+    return r
+
+
+def _offline_or_recorded(req: Request, key: str, why: str) -> Result:
+    from . import recorded
+    return recorded.lookup(key, req) or _run_offline(req, key, why)
+
+
 def run(model_key: str, req: Request, session: dict | None = None) -> Result:
     """Answer one request with the chosen model, falling back to the offline demo when it can't run.
 
     `session` holds keys and model IDs typed in one browser tab of the playground: {"openai": "...", "ids": {...}}.
+    With no key, a recorded real answer to the identical request is replayed if there is one (llmlab.recorded).
+    Real calls count towards a spending cap (`budget()`).
     """
     card = models.get(model_key)
     if card.provider in _RUNNERS:
@@ -476,22 +518,28 @@ def run(model_key: str, req: Request, session: dict | None = None) -> Result:
         name = keys.PROVIDERS[provider_key][2]
         api_key = keys.get(provider_key, session)
         if not api_key:
-            return _run_offline(req, card.key, f"no {name} API key")
+            return _offline_or_recorded(req, card.key, f"no {name} API key")
         mid = model_id_for(card, session)
-        try:
-            return _RUNNERS[card.provider](req, card, api_key, mid)
-        except Exception as e:
-            r = _run_offline(req, card.key, f"{name} call failed: {type(e).__name__}")
-            hint = (f"model ID '{mid}' wasn't found for your key: open 🔑 API keys and pick one from the list"
-                    if "notfound" in type(e).__name__.lower() or "not found" in str(e).lower()
-                    else str(e)[:200])
-            r.notes.insert(1, hint)
-            return r
+
+        def call():
+            try:
+                return _RUNNERS[card.provider](req, card, api_key, mid)
+            except Exception as e:
+                r = _run_offline(req, card.key, f"{name} call failed: {type(e).__name__}")
+                hint = (f"model ID '{mid}' wasn't found for your key: open 🔑 API keys and pick one from the list"
+                        if "notfound" in type(e).__name__.lower() or "not found" in str(e).lower()
+                        else str(e)[:200])
+                r.notes.insert(1, hint)
+                return r
+        return _real(card.key, req, call)
     if card.provider == "local":
         if not open_model_ready():
-            return _run_offline(req, card.key, "open model not loaded")
+            return _offline_or_recorded(req, card.key, "open model not loaded")
         try:
-            return _run_open(req)
+            r = _run_open(req)
+            from . import recorded
+            recorded.save(card.key, req, r)
+            return r
         except Exception as e:
             return _run_offline(req, card.key, f"open model failed: {type(e).__name__}")
     return _run_offline(req, "offline")
@@ -501,4 +549,7 @@ def mode(session: dict | None = None) -> str:
     """One line: what will answer right now."""
     ks = " · ".join(f"{keys.PROVIDERS[p][2]} {'✅' if keys.has(p, session) else '—'}" for p in keys.PROVIDERS)
     opn = "open model loaded ✅" if open_model_ready() else "open model not loaded"
-    return f"keys: {ks} · {opn}. Without a key, that model is answered by the offline demo."
+    from . import recorded
+    rec = " · recorded real answers for " + ", ".join(recorded.count()) if recorded.count() else ""
+    spent = f" · spent ${SPEND['usd']:.4f} of the ${budget():.2f} cap" if SPEND["calls"] else ""
+    return f"keys: {ks} · {opn}{rec}{spent}. Without a key, that model is answered by the offline demo."

@@ -292,6 +292,8 @@ In Colab the next cell prints a **public link**: send it to a manager or a produ
 (`docs/guides/lab03_for_managers.md` is a 15-minute guide for them). Choose **Manager view** at the top to hide
 token IDs and engineering settings.
 """),
+    code('''from llmlab import providers
+print(providers.spend_summary())      # what this notebook has cost so far'''),
     code('''from llmlab.playground import launch
 app = launch()          # in Colab: a public link; elsewhere http://127.0.0.1:7860
 # app.close()           # stops it (it also stops when the runtime ends)'''),

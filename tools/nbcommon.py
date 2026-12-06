@@ -34,7 +34,8 @@ if "google.colab" in sys.modules:
 from llmlab import keys
 keys.load_all()            # Claude, OpenAI, Gemini, Grok keys from Colab Secrets; none is fine
 from llmlab import providers
-print("Answering now:", providers.mode())'''
+print("Answering now:", providers.mode())
+print(f"Real API calls stop once this session spends ${{providers.budget():.2f}}; change it with providers.set_budget(5).")'''
 
 
 def md(text):

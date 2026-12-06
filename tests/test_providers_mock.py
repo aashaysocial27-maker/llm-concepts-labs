@@ -5,6 +5,8 @@ No real API is called and no key is needed. The fake server answers in each API'
 import json
 import os
 import threading
+import sys
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -12,6 +14,8 @@ import pytest
 os.environ.setdefault("LLMLAB_OFFLINE", "1")
 
 from llmlab import presets, providers, tokens  # noqa: E402
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
 
 SEEN = []
 
@@ -234,3 +238,59 @@ def test_embeddings_search_through_the_api(fake):
     assert set(reps) == {"keyword", "embeddings: OpenAI", "hybrid: embeddings: OpenAI"}
     assert _last("/embeddings")[2]["model"] == search.EMBED_MODELS["openai"]
     assert "embeddings: OpenAI" in search.available(SESSION)
+
+
+def test_record_then_replay_without_a_key(fake, tmp_path, monkeypatch):
+    from llmlab import recorded
+    monkeypatch.setattr(recorded, "DIR", tmp_path)
+    recorded._LOADED.clear()
+    monkeypatch.setenv("LLMLAB_RECORD", "1")
+    req = providers.Request(user="When is my bill due?", system=presets.POWERCO_SYSTEM)
+    real = providers.run("gpt-small", req, SESSION)
+    assert (tmp_path / "gpt-small.jsonl").exists() and recorded.count() == {"gpt-small": 1}
+    monkeypatch.delenv("LLMLAB_RECORD")
+    recorded._LOADED.clear()
+    again = providers.run("gpt-small", req, {})                      # no key now
+    assert again.provider.startswith("recorded") and again.text == real.text and "recorded" in again.notes[0]
+    other = providers.run("gpt-small", req.copy(user="something else"), {})
+    assert other.provider == "offline"
+    monkeypatch.setenv("LLMLAB_REPLAY", "0")
+    assert providers.run("gpt-small", req, {}).provider == "offline"
+    recorded._LOADED.clear()
+
+
+def test_spending_cap_stops_real_calls(fake, monkeypatch):
+    monkeypatch.setitem(providers.SPEND, "usd", 0.0)
+    providers.set_budget(0.000001)
+    try:
+        first = providers.run("gpt-small", providers.Request(user="hi"), SESSION)
+        second = providers.run("gpt-small", providers.Request(user="hi"), SESSION)
+        assert first.provider != "offline" and second.provider == "offline"
+        assert "spending cap" in second.notes[0] and "Spent" in providers.spend_summary()
+    finally:
+        monkeypatch.delenv("LLMLAB_BUDGET_USD")
+
+
+def test_validate_lessons_runs_and_writes_a_report(fake, tmp_path, monkeypatch):
+    import importlib.util
+    from llmlab import recorded
+    spec = importlib.util.spec_from_file_location("vl", ROOT_DIR / "tools" / "validate_lessons.py")
+    vl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vl)
+    (tmp_path / "docs").mkdir()
+    monkeypatch.setattr(vl, "ROOT", tmp_path)
+    monkeypatch.setattr(recorded, "DIR", tmp_path / "rec")
+    for k in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "o-test")
+    monkeypatch.setattr(sys, "argv", ["validate_lessons.py", "--quick", "--budget", "50"])
+    monkeypatch.setitem(providers.SPEND, "usd", 0.0)
+    try:
+        assert vl.main() == 0
+    finally:
+        for k in ("LLMLAB_RECORD", "LLMLAB_REPLAY", "LLMLAB_BUDGET_USD"):
+            os.environ.pop(k, None)
+        recorded._LOADED.clear()
+    report = (tmp_path / "docs" / "validation_report.md").read_text()
+    assert "| Lab | Lesson |" in report and report.count("\n| ") >= 10
+    assert (tmp_path / "rec" / "gpt-small.jsonl").exists()
