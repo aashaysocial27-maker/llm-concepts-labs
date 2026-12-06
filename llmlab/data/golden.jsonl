@@ -1,0 +1,17 @@
+{"id": "refund-time", "question": "How long does a refund take?", "must_include": ["10 working days"], "source": "refunds", "hard": false, "answerable": true}
+{"id": "bill-due", "question": "When is my bill due?", "must_include": ["14 days"], "source": "bills-explained", "hard": false, "answerable": true}
+{"id": "late-fee", "question": "How much is the late payment fee?", "must_include": ["$5"], "source": "paying-your-bill", "hard": false, "answerable": true}
+{"id": "power-cut", "question": "What number do I call for a power cut?", "must_include": ["105"], "source": "power-cuts", "hard": false, "answerable": true}
+{"id": "compensation", "question": "Can I get compensation if my power is off for a long time, and how much?", "must_include": ["12 hours", "$30"], "source": "power-cuts", "hard": true, "answerable": true}
+{"id": "paper-bill", "question": "How much does a paper bill cost?", "must_include": ["$2"], "source": "bills-explained", "hard": false, "answerable": true}
+{"id": "duplicate", "question": "I was charged twice for my bill. When do I get the duplicate back?", "must_include": ["5 working days"], "source": "duplicate-payments", "hard": false, "answerable": true}
+{"id": "big-refund", "question": "How long does a refund over $500 take in total?", "must_include": ["10 working days", "3 working days"], "source": "refunds", "hard": true, "answerable": true}
+{"id": "exit-fee", "question": "What is the exit fee on the Fixed 12 tariff?", "must_include": ["$50"], "source": "tariffs", "hard": false, "answerable": true}
+{"id": "manual-reading", "question": "When can I send a manual meter reading?", "must_include": ["25th"], "source": "meter-readings", "hard": false, "answerable": true}
+{"id": "ev-price", "question": "How much is electricity on EV Night after midnight?", "must_include": ["$0.12"], "source": "ev-night", "hard": false, "answerable": true}
+{"id": "psr", "question": "Who can join the Priority Services Register?", "must_include": ["65"], "source": "priority-services", "hard": false, "answerable": true}
+{"id": "meter-test", "question": "How much does a meter accuracy test cost?", "must_include": ["$40"], "source": "meter-readings", "hard": false, "answerable": true}
+{"id": "phone-hours", "question": "When is the phone line open?", "must_include": ["8am", "8pm"], "source": "contact-us", "hard": true, "answerable": true}
+{"id": "student", "question": "Do you offer a student discount?", "must_include": [], "source": null, "hard": false, "answerable": false}
+{"id": "bitcoin", "question": "Can I pay my bill with bitcoin?", "must_include": [], "source": null, "hard": false, "answerable": false}
+{"id": "gas-price", "question": "What's your price for gas per kWh?", "must_include": [], "source": null, "hard": false, "answerable": false}

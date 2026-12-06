@@ -15,6 +15,7 @@ The result's `provider` and `notes` always say what actually answered.
 from __future__ import annotations
 
 import base64
+import hashlib
 import copy
 import json
 import os
@@ -38,6 +39,7 @@ class Request:
     effort: str | None = None                         # Claude only: low | medium | high | xhigh | max
     max_tokens: int = 1500                            # Claude's thinking counts towards this
     seed: int = 0
+    cache: bool = False                               # cache the shared prompt start (concept 10)
 
     def copy(self, **changes) -> "Request":
         r = copy.deepcopy(self)
@@ -60,6 +62,8 @@ class Result:
     notes: list = field(default_factory=list)
     data: dict | None = None       # parsed JSON when a schema was given
     sent: dict | None = None       # the request as sent
+    cached_tokens: int = 0         # input tokens read from the prompt cache (included in input_tokens)
+    cache_write_tokens: int = 0    # input tokens written to the cache (included in input_tokens)
 
     def as_dict(self):
         return asdict(self)
@@ -173,11 +177,15 @@ def _parse_json(text: str):
 # ------------------------------------------------------------------ Claude
 def _claude_payload(req: Request, card: models.ModelCard) -> dict:
     content = user_content(req)
+    if req.cache and req.documents:     # breakpoint at the end of the shared part: the documents
+        docs, _, question = content.rpartition("</documents>")
+        content = [{"type": "text", "text": docs + "</documents>", "cache_control": {"type": "ephemeral"}},
+                   {"type": "text", "text": question.strip() or "(no message)"}]
     if req.image:
+        content = content if isinstance(content, list) else [{"type": "text", "text": content}]
         data = base64.standard_b64encode(Path(req.image).read_bytes()).decode()
         media = "image/png" if req.image.lower().endswith(".png") else "image/jpeg"
-        content = [{"type": "image", "source": {"type": "base64", "media_type": media, "data": data}},
-                   {"type": "text", "text": content}]
+        content = [{"type": "image", "source": {"type": "base64", "media_type": media, "data": data}}] + content
     msgs = []
     for u, a in req.examples:
         msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": a}]
@@ -185,6 +193,8 @@ def _claude_payload(req: Request, card: models.ModelCard) -> dict:
     kw = {"model": card.model_id, "max_tokens": req.max_tokens, "messages": msgs}
     if req.system:
         kw["system"] = req.system
+        if req.cache and not req.documents:
+            kw["system"] = [{"type": "text", "text": req.system, "cache_control": {"type": "ephemeral"}}]
     cfg = {}
     if req.effort:
         cfg["effort"] = req.effort
@@ -211,10 +221,23 @@ def _run_claude(req: Request, card: models.ModelCard, api_key: str, model_id: st
         notes.append("the model declined to answer")
     _thinking_note(notes, r.usage.output_tokens, text)
     data = _parse_json(text) if req.schema else None
-    cost = card.price(r.usage.input_tokens, r.usage.output_tokens)
+    read = getattr(r.usage, "cache_read_input_tokens", 0) or 0
+    wrote = getattr(r.usage, "cache_creation_input_tokens", 0) or 0
+    cost = card.price(r.usage.input_tokens, r.usage.output_tokens, read, wrote)
+    _cache_note(notes, req, read, wrote)
     sent = {k: v for k, v in kw.items() if k != "messages"} | {"messages": build_messages(req)["messages"]}
-    return Result(text, card.key, "claude", r.usage.input_tokens, r.usage.output_tokens, True, latency, False,
-                  cost, notes, data, sent)
+    return Result(text, card.key, "claude", r.usage.input_tokens + read + wrote, r.usage.output_tokens, True,
+                  latency, False, cost, notes, data, sent, read, wrote)
+
+
+def _cache_note(notes, req, read, wrote):
+    if read:
+        notes.append(f"{read} input tokens read from the prompt cache at about a tenth of the price (concept 10)")
+    elif wrote:
+        notes.append(f"{wrote} input tokens written to the prompt cache: the next request with the same start "
+                     "within 5 minutes reads them cheaply")
+    elif req.cache:
+        notes.append("nothing cached: the shared start is under the model's minimum, or it changed")
 
 
 def _thinking_note(notes, output_tokens, text, thinking_tokens=None):
@@ -290,12 +313,15 @@ def _run_openai_compatible(req: Request, card: models.ModelCard, api_key: str, m
     tin, tout = (u.prompt_tokens, u.completion_tokens) if u else (tokens.estimate(prompt_text(req)), 0)
     details = getattr(u, "completion_tokens_details", None)
     _thinking_note(notes, tout, text, getattr(details, "reasoning_tokens", None) if details else None)
+    pdet = getattr(u, "prompt_tokens_details", None)
+    read = (getattr(pdet, "cached_tokens", 0) or 0) if pdet else 0      # automatic caching, no write fee
+    _cache_note(notes, req, read, 0)
     data = _parse_json(text) if req.schema else None
     if req.schema and data is None:
         notes.append("the answer is not valid JSON")
     sent = {k: v for k, v in kw.items() if k != "messages"} | {"messages": build_messages(req)["messages"]}
-    return Result(text, card.key, card.provider, tin, tout, u is not None, latency, False, card.price(tin, tout),
-                  notes, data, sent)
+    return Result(text, card.key, card.provider, tin, tout, u is not None, latency, False,
+                  card.price(tin - read, tout, read), notes, data, sent, read)
 
 
 # ------------------------------------------------------------------ Gemini
@@ -342,14 +368,16 @@ def _run_gemini(req: Request, card: models.ModelCard, api_key: str, model_id: st
     thoughts = getattr(um, "thoughts_token_count", None) or 0
     tout = (getattr(um, "candidates_token_count", None) or 0) + thoughts
     _thinking_note(notes, tout, text, thoughts or None)
+    read = getattr(um, "cached_content_token_count", None) or 0          # implicit caching
+    _cache_note(notes, req, read, 0)
     fr = str(getattr(r.candidates[0], "finish_reason", "")) if r.candidates else ""
     if "MAX_TOKENS" in fr:
         notes.append("stopped at max tokens: the answer is cut off")
     data = _parse_json(text) if req.schema else None
     sent = {"model": model_id, "config": {k: (v if k != "thinking_config" else str(v)) for k, v in cfg.items()},
             "messages": build_messages(req)["messages"]}
-    return Result(text, card.key, "gemini", tin, tout, um is not None, latency, False, card.price(tin, tout),
-                  notes, data, sent)
+    return Result(text, card.key, "gemini", tin, tout, um is not None, latency, False,
+                  card.price(tin - read, tout, read), notes, data, sent, read)
 
 
 # ------------------------------------------------------------------ listing models (with a key)
@@ -382,29 +410,51 @@ def list_models(provider: str, session: dict | None = None) -> list[dict]:
 SIM_SPEED = {1: (0.5, 250), 2: (1.2, 120), 3: (3.0, 70), 0: (0.2, 60)}   # tier: (s to first token, tokens/s)
 
 
+_SIM_CACHE: dict = {}        # offline demo's prompt cache: (model, prefix hash) -> last used (time.time())
+
+
+def _sim_cache(req: Request, card: models.ModelCard, tok) -> tuple[int, int]:
+    """(read, written) tokens for the offline demo: the shared start (system, examples, documents) is cached when
+    it reaches the model's minimum, and read back if the same start was used in the last 5 minutes."""
+    if not req.cache or not card.provider_key:
+        return 0, 0
+    prefix = "\n\n".join([req.system] + [u + "\n" + a for u, a in req.examples]
+                          + [f"{d}\n{t}" for d, t in req.documents])
+    n = tok.count(prefix)
+    if n < card.cache_min_tokens:
+        return 0, 0
+    k, now = (card.key, hashlib.sha256(prefix.encode()).hexdigest()), time.time()
+    hit = k in _SIM_CACHE and now - _SIM_CACHE[k] < 300
+    _SIM_CACHE[k] = now
+    return (n, 0) if hit else (0, n if card.provider == "claude" else 0)
+
+
 def _run_offline(req: Request, key: str, why: str | None = None) -> Result:
     card = models.get(key)
     text, notes = sim.answer(req, key)
     tok = tokens.open_tokenizer()
     tin, tout = tok.count(prompt_text(req)), tok.count(text)
     if card.provider_key and (card.tier == 3 or req.effort in ("high", "xhigh", "max")):
-        thinking = (180 if card.tier == 3 else 120) * (2 if req.effort in ("xhigh", "max") else 1)
+        scale = {"low": 0.3, "medium": 0.6, "high": 1.0, "xhigh": 2.0, "max": 2.5}.get(req.effort or "high", 1.0)
+        thinking = int((180 if card.tier == 3 else 120) * scale)
         tout += thinking
         notes.append(f"thought before answering: about {thinking} extra output tokens you pay for but don't see "
                      "(simulated; concept 19)")
+    read, wrote = _sim_cache(req, card, tok)
+    _cache_note(notes, req, read, wrote)
     first, tps = (0.0, 1000) if key == "offline" else SIM_SPEED.get(card.tier, (0.5, 100))
-    latency = first + tout / tps
+    latency = first + (tin - read) / 20_000 + tout / tps          # reading the prompt takes time too; cache skips it
     if card.provider == "claude" and (req.temperature is not None or req.top_p is not None):
         notes.append(f"{card.label.split(' (')[0]} doesn't accept temperature or top-p: not sent")
     if card.provider == "openai" and req.temperature is not None:
         notes.append("OpenAI reasoning models may reject temperature; with a key you'll see what this one does")
-    cost = card.price(tin, tout) if card.provider_key else 0.0
+    cost = card.price(tin - read - wrote, tout, read, wrote) if card.provider_key else 0.0
     if req.image and not card.images:
         notes.append("this model can't read images: the image was not sent")
     head = "offline demo: simulated answer" + (f" ({why})" if why else "")
     data = json.loads(text) if req.schema else None
     return Result(text, key, "offline", tin, tout, False, latency, True, cost, [head] + notes, data,
-                  build_messages(req))
+                  build_messages(req), read, wrote)
 
 
 _RUNNERS = {"claude": _run_claude, "openai": _run_openai_compatible, "xai": _run_openai_compatible,

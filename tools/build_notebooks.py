@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE / "nblabs"))
 from nbcommon import SETUP, code, colab_badge, md  # noqa: E402
 from llmlab import concepts  # noqa: E402
 
-LABS = ["lab03"]          # each module in tools/nblabs/ defines NAME and CELLS
+LABS = ["lab01", "lab02", "lab03", "lab04", "lab05"]          # each module in tools/nblabs/ defines NAME and CELLS
 
 SETUP_NB = [
     md(f"""

@@ -26,8 +26,17 @@ UNGROUNDED = [
 ]
 
 
+def _stem(w: str) -> str:
+    if w.endswith("ies") and len(w) > 5:
+        return w[:-3] + "y"
+    for suf in ("ing", "ed", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3 and not w.endswith("ss"):
+            return w[: -len(suf)]
+    return w
+
+
 def words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9₹]+", text.lower()) if w not in STOP and len(w) > 1}
+    return {_stem(w) for w in re.findall(r"[a-z0-9₹$]+", text.lower()) if w not in STOP and len(w) > 1}
 
 
 def sentences(text: str) -> list[str]:
@@ -35,18 +44,50 @@ def sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if len(s.strip()) > 12]
 
 
-def best_sentences(question: str, docs: list[tuple[str, str]], n: int) -> list[tuple[str, str, int]]:
+def _sections(text: str):
+    """(heading, sentence) pairs: a sentence's heading helps say what it is about."""
+    head = ""
+    for block in re.split(r"\n(?=#+ )", "\n" + text):
+        lines = block.strip().splitlines()
+        if not lines:
+            continue
+        if lines[0].startswith("#"):
+            head, lines = lines[0].lstrip("# "), lines[1:]
+        for sent in sentences("\n".join(lines)):
+            yield head, sent
+
+
+# What kind of answer the question wants, and what such an answer looks like.
+ANSWER_TYPES = [
+    (r"how much|cost|price|fee|charge for|pay for", r"\$\d|₹\d|\bfree\b"),
+    (r"how long|when|refund|back|revers|how soon|time", r"\d+\s*(working )?(days|hours|weeks|months)|within|\d+(st|nd|rd|th)\b|\bam\b|\bpm\b"),
+    (r"number|call|phone|contact", r"\b\d{3}\b|\b0800\b"),
+    (r"\bwho\b", r"\bover \d+|customers|anyone"),
+]
+
+
+def best_sentences(question: str, docs: list[tuple[str, str]], n: int) -> list[tuple[str, str, float]]:
     q = words(question)
+    want = [ans for ask, ans in ANSWER_TYPES if re.search(ask, question.lower())]
     scored = []
     for doc_id, body in docs:
-        for i, s in enumerate(sentences(body)):
-            overlap = len(q & words(s))
-            if overlap:
-                # sentences that say what happens and when are what customers want: a small bonus
-                bonus = 3 if re.search(r"within|working days|\bcall\b|\d+ (?:working )?days", s) else 0
-                scored.append((min(overlap, 3) + bonus, -i, doc_id, s))   # cap: echoing the question is not answering it
+        for i, (head, s) in enumerate(_sections(body)):
+            overlap = len(q & words(s)) + 0.5 * len(q & words(head))
+            if not overlap:
+                continue
+            # answer-shaped sentences beat sentences that only repeat the question's words
+            fits = 2.5 if any(re.search(a, s.lower()) for a in want) else 0
+            # a special case ("a refund over $500 ...") is not the answer to the general question
+            special = -1.5 if (re.search(r"\bover \$?\d", s) and not re.search(r"\bover\b|\$\d", question)) else 0
+            scored.append((min(overlap, 4) + fits + special, -i, doc_id, s))
     scored.sort(reverse=True)
     return [(d, s, o) for o, _, d, s in scored[:n]]
+
+
+GENERIC = {"long", "total", "much", "tell", "need", "want", "know", "help", "please", "thank", "thanks", "question",
+           "hello", "still", "really", "today", "soon", "able", "jan", "feb", "mar", "apr", "may", "jun", "jul",
+           "aug", "sep", "oct", "nov", "dec", "monday", "friday", "yesterday", "tomorrow", "hey", "okay",
+           "here", "statement", "screenshot", "image", "picture", "photo", "attached", "look", "see"}
 
 
 def _tier(model_key: str) -> int:
@@ -80,6 +121,35 @@ def _shape_like_examples(answer: str, examples: list[tuple[str, str]]) -> str:
     return answer
 
 
+INTENT_RULES = [("account", r"scam|password|log in|email address|passed away|priority register|take over"),
+                ("outage", r"\bpower\b|outage|lights|no electricity|dark"),
+                ("refund", r"refund|overpaid"),
+                ("payment", r"direct debit|pay by|behind on|struggling to pay|late fee"),
+                ("moving", r"moving|move house|close my account"),
+                ("tariff", r"tariff"),
+                ("meter", r"meter"),
+                ("billing", r"bill|charged|charge"),
+                ("other", r".")]
+
+
+def _flawed_json(data: dict, tier: int, rng) -> str:
+    """JSON asked for in words only: usually right, but not always in the exact shape (concept 9)."""
+    p = {0: 0.45, 1: 0.2, 2: 0.1, 3: 0.05}.get(tier, 0.2)
+    d = dict(data)
+    if rng.random() < p and "urgency" in d:
+        d["urgency"] = str(d["urgency"]).capitalize()                # "High" is not in the enum
+    if rng.random() < p / 2 and len(d) > 1:
+        d.pop(rng.choice(list(d)))                                   # a field forgotten
+    text = json.dumps(d, ensure_ascii=False)
+    if rng.random() < p:
+        text = "```json\n" + text + "\n```"                         # wrapped in a code fence
+    if rng.random() < p:
+        text = "Here is the JSON you asked for:\n" + text            # words around it
+    if rng.random() < p / 3:
+        text = text.replace('"', "'")                                # single quotes: not JSON at all
+    return text
+
+
 def _fill_schema(schema: dict, user: str, answer: str, docs) -> dict:
     """Produce JSON with the schema's keys, filled by simple rules (concept 9)."""
     out = {}
@@ -90,15 +160,17 @@ def _fill_schema(schema: dict, user: str, answer: str, docs) -> dict:
             opts = spec["enum"]
             hits = [o for o in opts if str(o).lower() in low]
             pick = hits[0] if hits else None
-            if pick is None and key == "intent":
-                pick = next((o for o in opts if o in ("billing",) and re.search(r"bill|charge|pay|refund", low)), None)
-            if pick is None and key == "urgency":
-                pick = ("high" if re.search(r"urgent|oxygen|medical|asap|!!", low)
-                        else "medium" if re.search(r"twice|charged|wrong", low) else "low")
+            if key == "intent":
+                pick = next((o for o, rx in INTENT_RULES if o in opts and re.search(rx, low)), pick)
+            if key == "urgency":
+                pick = ("high" if re.search(r"urgent|oxygen|medical|asap|scam|disconnect|baby|no power", low)
+                        else "medium" if re.search(r"twice|charged|wrong|!!|failed|still not|stopped|struggl|passed away|high", low)
+                        else "low")
                 pick = pick if pick in opts else opts[0]
             out[key] = pick if pick is not None else opts[0]
         elif t == "boolean":
-            out[key] = bool(re.search(r"urgent|oxygen|complain|angry|human|manager", low))
+            out[key] = bool(re.search(r"urgent|oxygen|complain|angry|human|manager|scam|struggl|passed away|"
+                                      r"disconnect|baby|!!|no power", low))
         elif t in ("number", "integer"):
             m = (re.search(r"[₹$£€]\s?(\d[\d,]*(?:\.\d+)?)", user)
                  or re.search(r"(\d[\d,]*(?:\.\d+)?)", user))
@@ -122,14 +194,36 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
     tier = _tier(model_key)
     docs = list(req.documents or [])
 
+    if not req.schema and re.search(r"\bjson\b", system):
+        from .sampling import TICKET_SCHEMA
+        notes.append("asked for JSON in words, with no schema: the shape isn't guaranteed")
+        return _flawed_json(_fill_schema(TICKET_SCHEMA, req.user, "", docs), tier, rng), notes
+
     label = _few_shot_label(req.user, req.examples)
     if label and not req.schema:
         notes.append("followed the few-shot examples' format: a short label")
         return label, notes
 
     one_line = re.search(r"one sentence|single sentence|under \d+ words", system)
-    if docs:
-        hits = best_sentences(req.user, docs, n=1 + (tier >= 2) + (tier >= 3 and not one_line))
+    no_guess = re.search(r"only .*(document|source|context)|don.?t know|not in the", system)
+    cot = re.search(r"step by step|think step|show your (steps|working)", system + req.user.lower())
+    # what the question asks about that no document mentions (a careful model notices; concept 15)
+    doc_words = set().union(*[words(t) for _, t in docs]) if docs else set()
+    def mentioned(w):
+        return w in doc_words or (len(w) >= 4 and any(d.startswith(w[:4]) for d in doc_words))
+    content = [w for w in words(req.user) if w.isalpha() and len(w) > 2 and w not in GENERIC]
+    unknown = sorted(w for w in content if not mentioned(w))
+    # refuse only when a real part of the question is about something no document covers
+    # ...unless the documents clearly share its topic (3+ of its words in one sentence)
+    strong = any(len(words(req.user) & words(sent)) >= 3 for _, t in docs for sent in sentences(t))
+    if docs and no_guess and unknown and len(unknown) / max(len(content), 1) >= 0.3 and tier >= 1 and not strong:
+        text = (f"I don't know: the documents I was given don't mention {unknown[0]}. "
+                "Please call 0800 123 456 and a colleague will help.")
+        notes.append(f"'{unknown[0]}' is in no document, and the system prompt says not to guess")
+    elif docs:
+        thinks = req.effort in ("high", "xhigh", "max") and tier >= 1        # thinking checks more of the text (19)
+        n = 1 + (tier >= 2) + (tier >= 3 and not one_line) + bool(cot or thinks)
+        hits = best_sentences(req.user, docs, n=n)
         if hits:
             cite = bool(re.search(r"cite|source|\bid\b|\[", system + req.user.lower()))
             parts = [f"{s}{f' [{d}]' if cite else ''}" for d, s, _ in hits]

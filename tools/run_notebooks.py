@@ -14,6 +14,8 @@ NOTEBOOKS = ["notebooks/00_setup.ipynb"] + [
     str(p.relative_to(ROOT)) for nb in sorted((ROOT / "notebooks").glob("0[1-9]_*.ipynb"))
     for p in (nb, ROOT / "notebooks" / "solutions" / f"{nb.stem}_solution.ipynb")]
 
+if len(sys.argv) > 1:                  # e.g. python tools/run_notebooks.py 01 03
+    NOTEBOOKS = [n for n in NOTEBOOKS if any(Path(n).name.startswith(a) for a in sys.argv[1:])]
 failed = 0
 for rel in NOTEBOOKS:
     path = ROOT / rel

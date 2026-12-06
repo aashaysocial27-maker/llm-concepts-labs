@@ -43,13 +43,21 @@ class ModelCard:
         return {"claude": "Anthropic", "openai": "OpenAI", "gemini": "Google", "xai": "xAI",
                 "local": "open model", "offline": "offline"}[self.provider]
 
-    def price(self, input_tokens: int, output_tokens: int, cached_tokens: int = 0) -> float:
-        """USD for one request. Cached tokens are input tokens read from the prompt cache."""
+    def price(self, input_tokens: int, output_tokens: int, cached_tokens: int = 0, written_tokens: int = 0) -> float:
+        """USD for one request. input_tokens are uncached; cached_tokens are read from the prompt cache;
+        written_tokens are written to it (Claude charges 1.25x input for a 5-minute cache write)."""
         p_in, p_out = self.price_in, self.price_out
-        if self.long_prompt_price and input_tokens + cached_tokens > self.long_prompt_price[0]:
+        if self.long_prompt_price and input_tokens + cached_tokens + written_tokens > self.long_prompt_price[0]:
             _, p_in, p_out = self.long_prompt_price
         cache_rate = self.cache_read if self.cache_read is not None else p_in * 0.1   # the decks' 0.1x
-        return (input_tokens * p_in + cached_tokens * cache_rate + output_tokens * p_out) / 1_000_000
+        write_rate = p_in * (1.25 if self.provider == "claude" else 1.0)
+        return (input_tokens * p_in + cached_tokens * cache_rate + written_tokens * write_rate
+                + output_tokens * p_out) / 1_000_000
+
+    @property
+    def cache_min_tokens(self) -> int:
+        """Shortest prompt start that can be cached (Claude 5.5: 512; OpenAI: 1,024; others: assumed 1,024)."""
+        return 512 if self.provider == "claude" else 1024
 
 
 MODELS: dict[str, ModelCard] = {

@@ -69,7 +69,7 @@ LAB_COLOURS = {1: "#2563eb", 2: "#7c3aed", 3: "#0891b2", 4: "#059669", 5: "#d977
                7: "#db2777"}
 
 # Labs whose notebook and playground tab exist in this version of the repo.
-BUILT_LABS = {3}
+BUILT_LABS = {1, 2, 3, 4, 5}
 
 
 def name(cid: int) -> str:

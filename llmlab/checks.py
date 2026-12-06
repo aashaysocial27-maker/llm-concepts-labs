@@ -174,3 +174,188 @@ def check_cost(fn):
             return ref_cost
     _ok("cost is right, including Haiku's higher price for prompts over 100K tokens.")
     return fn
+
+
+# ------------------------------------------------------------------ Lab 1
+def check_shortlist(fn):
+    from . import choose
+    cases = [dict(needs_images=True), dict(min_context=500_000), dict(max_price_out=1.0),
+             dict(needs_images=True, min_context=1_000_000, max_price_out=12)]
+    for kw in cases:
+        got, err = _safe(lambda: fn(**kw))
+        want = choose.shortlist(**kw)
+        if err or list(got or []) != want:
+            _fail(f"shortlist({kw}) gave {err or got}, expected {want}",
+                  "skip the offline demo; drop models that miss a requirement; sort by price_out then price_in")
+            return choose.shortlist
+    _ok("shortlist keeps only models that meet every hard requirement, cheapest first.")
+    return fn
+
+
+def check_cheapest_that_passes(fn):
+    from . import choose
+    reps = [{"model": "opus", "accuracy": 0.95, "cost_per_answer": 0.01, "avg_latency_s": 5},
+            {"model": "haiku", "accuracy": 0.80, "cost_per_answer": 0.0002, "avg_latency_s": 1},
+            {"model": "sonnet", "accuracy": 0.92, "cost_per_answer": 0.004, "avg_latency_s": 2}]
+    for mark, want in [(0.9, "sonnet"), (0.75, "haiku"), (0.99, None)]:
+        got, err = _safe(fn, reps, mark)
+        if err or got != want:
+            _fail(f"cheapest_that_passes(pass_mark={mark}) gave {err or got!r}, expected {want!r}",
+                  "keep reports with accuracy >= pass_mark; of those, the lowest cost_per_answer; None if none pass")
+            return choose.cheapest_that_passes
+    _ok("cheapest_that_passes: the smallest model that passes your test, not the biggest you can afford.")
+    return fn
+
+
+def check_breakeven(fn):
+    from . import choose
+    for args in [(0.002, 1.0), (0.0001, 0.5), (0.01, 2.0, 8)]:
+        got, err = _safe(fn, *args)
+        want = choose.breakeven_requests_per_day(*args)
+        if err or not isinstance(got, (int, float)) or abs(got - want) > 1e-6 * max(want, 1):
+            _fail(f"breakeven{args} gave {err or got}, expected {want:,.0f}",
+                  "a GPU day costs gpu_cost_per_hour * hours_per_day; divide by the API cost of one request")
+            return choose.breakeven_requests_per_day
+    _ok("breakeven: below this many requests a day, the API is cheaper than renting a GPU.")
+    return fn
+
+
+# ------------------------------------------------------------------ Lab 2
+def check_build_system_prompt(fn):
+    from . import prompts
+    cases = [("You are PowerCo's assistant.", ["Be brief.", "Cite sources."], "Say you don't know if unsure."),
+             ("You are a helper.", ["One rule."], None), ("Role only.", [], None)]
+    for args in cases:
+        got, err = _safe(fn, *args)
+        want = prompts.build_system_prompt(*args)
+        if err or got != want:
+            _fail(f"build_system_prompt{args} gave {err or got!r}, expected {want!r}",
+                  "role on line 1, then '- rule' per line, then '- fallback' if there is one; join with '\\n'")
+            return prompts.build_system_prompt
+    _ok("build_system_prompt: role first, one rule per line, the fallback last.")
+    return fn
+
+
+def check_pick_examples(fn):
+    from . import prompts
+    bank = prompts.EXAMPLE_BANK
+    for msg, k in [("My meter display is blank", 2), ("charged twice on my bill", 1), ("the street is dark", 3)]:
+        got, err = _safe(fn, msg, bank, k)
+        want = prompts.pick_examples(msg, bank, k)
+        if err or list(got or []) != want:
+            _fail(f"pick_examples({msg!r}, k={k}) gave {err or got}, expected {want}",
+                  "score each example by len(sim.words(message) & sim.words(example_text)); keep the k best; "
+                  "ties keep the bank's order (sorted() is stable)")
+            return prompts.pick_examples
+    _ok("pick_examples: the most similar examples for each message (dynamic few-shot).")
+    return fn
+
+
+def check_regressions(fn):
+    from . import prompts
+    before = {"rows": [{"id": "a", "correct": True}, {"id": "b", "correct": False}, {"id": "c", "correct": True}]}
+    after = {"rows": [{"id": "a", "correct": False}, {"id": "b", "correct": True}, {"id": "c", "correct": True}]}
+    got, err = _safe(fn, before, after)
+    if err or list(got or []) != ["a"]:
+        _fail(f"regressions gave {err or got}, expected ['a']",
+              "an ID is a regression if it was correct in `before` and is not correct in `after`")
+        return prompts.regressions
+    _ok("regressions: what a change broke, not only what it fixed.")
+    return fn
+
+
+# ------------------------------------------------------------------ Lab 4
+def check_attention(fn):
+    import numpy as np
+    from . import inside
+    r = np.random.default_rng(1)
+    Q, K, V = r.normal(size=(5, 8)), r.normal(size=(5, 8)), r.normal(size=(5, 3))
+    for causal in (True, False):
+        got, err = _safe(fn, Q, K, V, causal)
+        want = inside.attention(Q, K, V, causal)
+        ok = (not err and isinstance(got, tuple) and len(got) == 2
+              and np.allclose(got[0], want[0], atol=1e-6) and np.allclose(got[1], want[1], atol=1e-6))
+        if not ok:
+            _fail(f"attention(causal={causal}) doesn't match the reference" + (f": {err}" if err else ""),
+                  "scores = Q @ K.T / sqrt(d); causal: set scores above the diagonal to -inf (np.triu / np.tril); "
+                  "weights = softmax(scores) row by row; output = weights @ V; return (output, weights)")
+            return inside.attention
+    _ok("attention: each row of weights sums to 1, and with the mask no token sees a later one.")
+    return fn
+
+
+def check_kv_work(without, with_):
+    from . import inside
+    for p, n in [(10, 1), (100, 50), (2000, 300), (5, 0)]:
+        a, ea = _safe(without, p, n)
+        b, eb = _safe(with_, p, n)
+        if ea or a != inside.work_without_cache(p, n):
+            _fail(f"work_without_cache({p}, {n}) gave {ea or a}, expected {inside.work_without_cache(p, n)}",
+                  "step t re-reads prompt_len + t tokens: sum over t = 0 .. new_tokens-1")
+            return inside.work_without_cache, inside.work_with_cache
+        if eb or b != inside.work_with_cache(p, n):
+            _fail(f"work_with_cache({p}, {n}) gave {eb or b}, expected {inside.work_with_cache(p, n)}",
+                  "read the prompt once (prompt_len), then one token per step after the first: max(new_tokens - 1, 0)")
+            return inside.work_without_cache, inside.work_with_cache
+    _ok("KV cache arithmetic: re-reading grows with the square of the length; the cache keeps it linear.")
+    return without, with_
+
+
+def check_cache_friendly(fn):
+    from . import inside
+    blocks = inside.powerco_blocks()
+    got, err = _safe(fn, list(blocks))
+    want = inside.cache_friendly(blocks)
+    if err or [b[0] for b in (got or [])] != [b[0] for b in want]:
+        _fail(f"cache_friendly gave {err or [b[0] for b in got]}, expected {[b[0] for b in want]}",
+              "sort by inside.STABILITY[changes]; sorted() keeps ties in their original order")
+        return inside.cache_friendly
+    _ok("cache_friendly: what never changes first, what changes every request last.")
+    return fn
+
+
+# ------------------------------------------------------------------ Lab 5
+def check_temperature(fn):
+    import numpy as np
+    from . import sampling
+    logits = np.array([3.0, 1.0, 0.5, -1.0])
+    for t in (1.0, 0.5, 2.0, 0):
+        got, err = _safe(fn, logits, t)
+        want = sampling.apply_temperature(logits, t)
+        if err or got is None or not np.allclose(np.asarray(got, dtype=float), want, atol=1e-6):
+            _fail(f"apply_temperature(T={t}) gave {err or np.round(got, 3)}, expected {np.round(want, 3)}",
+                  "divide the logits by T, then softmax; T = 0 means all probability on the top token")
+            return sampling.apply_temperature
+    _ok("apply_temperature: low T sharpens, high T flattens, 0 always picks the top token.")
+    return fn
+
+
+def check_top_p(fn):
+    import numpy as np
+    from . import sampling
+    probs = np.array([0.1, 0.5, 0.25, 0.15])
+    for p in (0.5, 0.6, 0.9, 1.0, 0.01):
+        got, err = _safe(fn, probs, p)
+        want = sampling.top_p_filter(probs, p)
+        if err or got is None or not np.allclose(np.asarray(got, dtype=float), want, atol=1e-6):
+            _fail(f"top_p_filter(p={p}) gave {err or np.round(got, 3)}, expected {np.round(want, 3)}",
+                  "sort probabilities high to low; keep tokens until the running total reaches p (at least one); "
+                  "zero the rest; divide by the sum")
+            return sampling.top_p_filter
+    _ok("top_p_filter: only the likeliest tokens that together reach p can be picked.")
+    return fn
+
+
+def check_parse_json_reply(fn):
+    from . import sampling
+    cases = ['{"a": 1}', '```json\n{"a": 1}\n```', 'Here is the JSON you asked for:\n{"a": 1}',
+             "{'a': 1}", "no json here", 'Sure!\n```json\n{"a": {"b": 2}}\n```\nAnything else?']
+    for c in cases:
+        got, err = _safe(fn, c)
+        want = sampling.parse_json_reply(c)
+        if err or got != want:
+            _fail(f"parse_json_reply({c!r}) gave {err or got!r}, expected {want!r}",
+                  "take the text from the first '{' to the last '}', try json.loads, return None if it fails")
+            return sampling.parse_json_reply
+    _ok("parse_json_reply: rescues JSON wrapped in fences or words, and gives up on what isn't JSON.")
+    return fn

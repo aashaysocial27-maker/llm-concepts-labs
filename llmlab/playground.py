@@ -28,7 +28,7 @@ from . import concepts, keys, models, presets, providers, tokens
 
 warnings.filterwarnings("ignore", message=".*IProgress not found.*")
 
-PLAYGROUND_LABS = {1, 2, 3}       # labs with a tab in this version
+PLAYGROUND_LABS = {1, 2, 3, 4, 5}       # labs with a tab in this version
 EFFORTS = ["default", "low", "medium", "high", "xhigh", "max"]
 CSS = """
 .gradio-container {max-width: 1280px !important}
@@ -127,8 +127,10 @@ def _summary(ra, rb, per_day) -> str:
 def compare(user, docs, per_day, view, *side_values):
     a, b, (ma, mb) = side_values[:7], side_values[7:14], side_values[14:16]
     session = side_values[16] if len(side_values) > 16 else None
+    image = side_values[17] if len(side_values) > 17 else None
     ra_req, ea = _side_request(user, docs, *a)
     rb_req, eb = _side_request(user, docs, *b)
+    ra_req.image = rb_req.image = image or None
     ra, rb = providers.run(ma, ra_req, session), providers.run(mb, rb_req, session)
     manager = view == "Manager view"
     return (_answer_md(ra, ea), _answer_md(rb, eb), _facts_table(ra, rb, int(per_day), manager),
@@ -290,6 +292,10 @@ def build_ui():
                 with gr.Row():
                     add_doc = gr.Dropdown(list(presets.ARTICLES), label="Add a PowerCo article", scale=3)
                     clear_docs = gr.Button("Remove all documents", scale=1)
+            with gr.Accordion("Image (concept 20): attach a screenshot to the message (shared)", open=False):
+                with gr.Row():
+                    image = gr.Image(type="filepath", label="Image sent with the message", height=220, scale=3)
+                    asha_img = gr.Button("Use Asha's bank statement", scale=1)
             sides = []
             with gr.Row():
                 for name in ("A", "B"):
@@ -340,7 +346,12 @@ def build_ui():
             add_doc.change(lambda cur, i: (cur + "\n\n" if cur and cur.strip() else "") + presets.docs_text(i)
                            if i else cur, [docs, add_doc], docs)
             clear_docs.click(lambda: "", None, docs)
-            run_btn.click(compare, [user, docs, per_day, view] + side_inputs + [session],
+            def _asha_statement():
+                from . import choose
+                return choose.statement_image(os.path.join(presets.saved_path().parent, "statement.png"))
+
+            asha_img.click(_asha_statement, None, image)
+            run_btn.click(compare, [user, docs, per_day, view] + side_inputs + [session, image],
                           [ans_a, ans_b, facts, summary, diff, raw_a, raw_b])
 
             def do_save(nm, sv, u, d, *vals):
@@ -357,6 +368,10 @@ def build_ui():
 
             save_btn.click(do_save, [save_name, saved_state, user, docs] + preset_outputs[3:],
                            [save_msg, preset, saved_state])
+
+        # ------------------------------------------------ Test set
+        from . import tabs
+        test_picked = tabs.build_testset_tab(gr, view, session)
 
         # ------------------------------------------------ Tokens & cost
         with gr.Tab("🔤 Tokens & cost (Lab 3)"):
@@ -389,6 +404,12 @@ def build_ui():
             for c in [text, repeat, tok_choice, vocab, out_tokens, per_day_t, picked, view]:
                 c.change(token_view, tok_inputs, tok_outputs, show_progress="hidden")
             demo.load(token_view, tok_inputs, tok_outputs)
+
+        # ------------------------------------------------ Labs 4-7
+        inside_model = tabs.build_inside_tab(gr, view, session)
+        json_model, nt_inputs, nt_outputs = tabs.build_next_tab(gr, view, session)
+        demo.load(lambda t, T, p, w: (tabs.next_token_view(t, T, p), tabs.toy_write_view(w, T, p)),
+                  nt_inputs, nt_outputs)
 
         # ------------------------------------------------ keys
         def apply_keys(sess, *vals):
@@ -444,10 +465,14 @@ def build_ui():
 
         for s_ in sides:
             s_["model"].change(need_key_side, [s_["model"], session], [key_warn, keys_acc, s_["warn"]])
-        picked.change(lambda ks, sess: next((need_key(k, sess) for k in (ks or [])
-                                             if models.get(k).provider_key and not keys.has(models.get(k).provider_key, sess)),
-                                            (gr.update(visible=False), gr.update())),
-                      [picked, session], [key_warn, keys_acc])
+        for dd in (inside_model, json_model):
+            dd.change(need_key, [dd, session], [key_warn, keys_acc])
+        for group in (picked, test_picked):
+            group.change(lambda ks, sess: next((need_key(k, sess) for k in (ks or [])
+                                                if models.get(k).provider_key
+                                                and not keys.has(models.get(k).provider_key, sess)),
+                                               (gr.update(visible=False), gr.update())),
+                         [group, session], [key_warn, keys_acc])
 
         # ------------------------------------------------ view switch
         def set_view(v):
