@@ -98,12 +98,13 @@ def build(cells, solution: bool):
     nb = nbf.v4.new_notebook()
     nb.metadata = {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
                    "language_info": {"name": "python"}, "colab": {"provenance": []}}
-    for c in cells:
+    for n, c in enumerate(cells):
         if c[0] == "md":
-            nb.cells.append(nbf.v4.new_markdown_cell(c[1]))
+            cell = nbf.v4.new_markdown_cell(c[1])
         else:
-            src = c[1] if (solution or c[2] is None) else c[2]
-            nb.cells.append(nbf.v4.new_code_cell(src))
+            cell = nbf.v4.new_code_cell(c[1] if (solution or c[2] is None) else c[2])
+        cell.id = f"cell-{n:03d}"              # fixed IDs, so a rebuild is identical (CI checks this)
+        nb.cells.append(cell)
     return nb
 
 
