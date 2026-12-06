@@ -1,0 +1,271 @@
+"""Lab 7 · Improve & customise: quantization (25), LoRA (23), QLoRA (24), distillation (26)."""
+from nbcommon import SETUP, code, colab_badge, concept_header, concept_tag, md
+
+NAME = "07_improve_and_customise"
+
+CELLS = [
+    md(f"""
+# Lab 7 · Improve & customise
+
+{colab_badge(NAME)}
+
+**Time:** about 80 minutes · **Level:** intermediate to advanced · **Runs:** free (numpy); optional real LoRA on a GPU
+
+PowerCo's assistant works. Now the questions change: can it be **cheaper**, **faster**, run on **our own
+hardware**, and sound like **PowerCo** every time? Four techniques answer them: store the model in fewer bits
+(**quantization**), teach it new behaviour by training a tiny add-on (**LoRA**), do that on a small GPU
+(**QLoRA**), and train a small model to copy a big one on one job (**distillation**). You do each one in numpy,
+then size it for real models.
+
+Prompting (Lab 2) and grounding (Lab 6) come first: they're cheaper and quicker to change. Customise when they
+aren't enough.
+"""),
+    concept_header(7),
+    md("""
+| Part | You do | Concept | Time |
+|---|---|---|---|
+| A | Quantize weights to 8, 4, 2 bits; see size and errors | 25 Quantization | 20 min |
+| B | Train a LoRA adapter in numpy; count what it trains | 23 LoRA | 20 min |
+| C | Size a fine-tune: full vs LoRA vs QLoRA on real GPUs | 24 QLoRA | 15 min |
+| D | Distil a big model's ticket labels into a tiny free model | 26 Distillation | 20 min |
+| E | Optional: real LoRA on the open model (GPU); the playground | 23, 24 | 10 min |
+
+Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a hint and uses a reference answer so
+**Run all** always works. Solutions: `notebooks/solutions/`.
+"""),
+    md("## Setup"),
+    code(SETUP),
+    code('''import numpy as np, pandas as pd
+from llmlab import customise, models, providers, keys, checks'''),
+    # ---------------------------------------------------------------- A
+    md(f"""
+## Part A · Fewer bits per weight
+
+{concept_tag(25)}
+
+A model is billions of numbers (weights), usually stored in 16 bits each. **Quantization** stores each one in
+fewer bits: 8, 4, even 2. The weights are rounded to a small set of levels, with one **scale** per group of
+weights to map them back. Smaller means it fits on a cheaper GPU, and often runs faster; rounding means it's
+slightly less exact.
+"""),
+    code('''for name, params in [("Qwen2.5 0.5B (the open model)", 0.5e9), ("A 7B model", 7e9), ("A 70B model", 70e9)]:
+    print(f"{name:32}" + "".join(f"{b:>3}-bit: {customise.model_memory_gb(params, b):6.1f} GB   " for b in (16, 8, 4)))'''),
+    md("""
+**✏️ Exercise 1.** Write `quantize(w, bits, group_size=None)` and `dequantize(q, scales, shape)`.
+- `levels = 2**(bits-1) - 1` (127 for 8 bits, 7 for 4 bits).
+- Reshape `w` to rows of `group_size` (or one row: `(1, -1)`), and take one scale per row: `max(|w|) / levels`.
+- `q = clip(round(w / scale), -levels, levels)` as `np.int8`.
+- `dequantize`: `(q * scales).reshape(shape)`.
+"""),
+    code('''def quantize(w, bits, group_size=None):
+    levels = 2 ** (bits - 1) - 1
+    flat = w.reshape(-1, group_size) if group_size else w.reshape(1, -1)
+    scales = np.abs(flat).max(axis=1, keepdims=True) / levels
+    scales[scales == 0] = 1.0
+    q = np.clip(np.round(flat / scales), -levels, levels).astype(np.int8)
+    return q, scales
+
+def dequantize(q, scales, shape):
+    return (q.astype(np.float32) * scales).reshape(shape)''',
+         '''def quantize(w, bits, group_size=None):
+    levels = 2 ** (bits - 1) - 1
+    # TODO: flat = w reshaped to (-1, group_size), or (1, -1) without groups
+    # TODO: scales = max |value| per row / levels (keepdims=True); q = clip(round(flat / scales)) as np.int8
+    raise NotImplementedError
+
+def dequantize(q, scales, shape):
+    # TODO: (q * scales) reshaped to shape
+    raise NotImplementedError'''),
+    code('''quantize, dequantize = checks.check_quantize(quantize, dequantize)
+w = customise.open_model_layer()
+source = "a real weight matrix from the open model" if w is not None else "random weights shaped like a model's"
+if w is None:
+    w = np.random.default_rng(0).normal(0, 0.02, (896, 896))
+rows = []
+for bits in (8, 4, 3, 2):
+    for gs in (None, 64):
+        q, s = quantize(w, bits, gs)
+        err = np.abs(dequantize(q, s, w.shape) - w).mean() / np.abs(w).mean()
+        rows.append({"Bits": bits, "Scale per": "whole matrix" if gs is None else f"{gs} weights",
+                     "Average error": f"{err:.1%}", "Size vs 16-bit": f"{bits / 16:.0%}"})
+print("Quantizing", source)
+pd.DataFrame(rows)'''),
+    md("Does rounding change what the model *says*? Quantize the tiny transformer from Lab 4 and compare its next-token choice with the full-precision one:"),
+    code('''pd.DataFrame([{"Bits": b, "Same next token (scale per matrix)": f"{customise.quantized_decoder_agreement(b, None):.0%}",
+               "Same next token (scale per 32 weights)": f"{customise.quantized_decoder_agreement(b, 32):.0%}"}
+              for b in (8, 6, 4, 3, 2)])'''),
+    md("""
+8 bits is nearly lossless; below 4, quality falls off a cliff. Smaller groups help a lot. This tiny random
+model is more fragile than a real LLM: production 4-bit methods (which pick roundings more cleverly) usually
+lose little on real models. But "usually" isn't a guarantee: **run your test set (Lab 1) on the quantized
+model** before you switch.
+
+Closed models are quantized by their providers, out of sight; it's one reason cheaper tiers exist. With open
+models it's your choice.
+
+> **Takeaway (25):** fewer bits per weight, a smaller and often faster model, slightly less exact. 8-bit is safe;
+> test 4-bit on your own questions.
+"""),
+    # ---------------------------------------------------------------- B
+    md(f"""
+## Part B · LoRA: train a small add-on, not the whole model
+
+{concept_tag(23)}
+
+**Fine-tuning** keeps training a model on your examples so the behaviour is built in, not prompted. Training all
+7 billion weights needs huge GPUs. **LoRA** freezes them and, next to chosen weight matrices `W`, trains two thin
+ones, `B` (d × r) and `A` (r × d), so the layer becomes `W + B·A`. With rank `r = 8` on a 4096-wide layer, that's
+65,536 numbers instead of 16.8 million.
+
+**✏️ Exercise 2.** Write `lora_params(d_in, d_out, r)`: the numbers in `A` (r × d_in) and `B` (d_out × r).
+"""),
+    code('''def lora_params(d_in, d_out, r):
+    return r * d_in + d_out * r''',
+         '''def lora_params(d_in, d_out, r):
+    # TODO: numbers in A (r x d_in) plus numbers in B (d_out x r)
+    raise NotImplementedError'''),
+    code('''lora_params = checks.check_lora_params(lora_params)
+for r in (4, 8, 16, 64):
+    t = customise.lora_total(r, targets=("q", "v"))
+    print(f"LoRA rank {r:>2} on the q and v matrices of a 7B model: {t:>12,} trainable numbers = {t / 7e9:.3%} of the model")'''),
+    md("""
+Can such a small add-on learn anything useful? Many real changes in behaviour turn out to be **low-rank**:
+they need few directions. Train LoRA in numpy on a layer whose new behaviour has rank 4:
+"""),
+    code('''rows = []
+for r in (1, 2, 4, 8):
+    losses, n = customise.train_lora(rank=r)
+    rows.append({"LoRA rank": r, "Trainable numbers": n, "Full layer": 64 * 64,
+                 "Error at start": f"{losses[0]:.4f}", "Error after training": f"{losses[-1]:.5f}"})
+pd.DataFrame(rows)'''),
+    md("""
+Rank 4 learns it completely with an eighth of the numbers; rank 1 and 2 can't. `B` starts at zero, so training
+begins exactly at the original model, and the adapter is a separate small file: one base model can serve many
+adapters (PowerCo's support style, a sales style, ...).
+
+What LoRA is good for: a consistent **style and format**, a **narrow task** done better and with shorter prompts,
+company **vocabulary**. What it's bad for: **facts that change** (prices, policies): those belong in documents
+(Lab 6), which you can update in a minute.
+
+> **Takeaway (23):** LoRA fine-tunes by training a tiny low-rank add-on next to frozen weights: a fraction of a
+> percent of the numbers, the same base model, swappable adapters.
+"""),
+    # ---------------------------------------------------------------- C
+    md(f"""
+## Part C · QLoRA: fine-tune on one small GPU
+
+{concept_tag(24)}
+
+LoRA shrinks what you *train*, but the frozen base model still sits in GPU memory in 16 bits. **QLoRA** stores
+the frozen base in **4 bits** (Part A) and trains the LoRA add-on in higher precision on top. Memory, roughly:
+- **full fine-tuning:** about 16 bytes per weight (the weights, their gradients, and the optimizer's state),
+- **LoRA:** 2 bytes per frozen weight, plus 16 bytes per trainable one,
+- **QLoRA:** 0.5 bytes per frozen weight, plus 16 bytes per trainable one.
+
+**✏️ Exercise 3.** Write `finetune_memory_gb(params, method, trainable=0)` with `customise.BYTES[method]` bytes per
+base weight, plus `trainable * 16` bytes unless the method is `"full"`; in GB (÷ 1e9).
+"""),
+    code('''def finetune_memory_gb(params, method, trainable=0):
+    extra = 0 if method == "full" else trainable * 16
+    return (params * customise.BYTES[method] + extra) / 1e9''',
+         '''def finetune_memory_gb(params, method, trainable=0):
+    # TODO: params * customise.BYTES[method], plus trainable * 16 unless method == "full"; / 1e9
+    raise NotImplementedError'''),
+    code('''finetune_memory_gb = checks.check_finetune_memory(finetune_memory_gb)
+rows = []
+for name, params, trainable in [("7B", 7e9, customise.lora_total(16)), ("70B", 70e9, customise.lora_total(16) * 8)]:
+    for method in ("full", "lora", "qlora"):
+        gb = finetune_memory_gb(params, method, trainable)
+        fits = next((g for g, mem in customise.GPUS if gb * 1.2 <= mem), "several GPUs")   # +20% for activations
+        rows.append({"Model": name, "Method": method.upper() if method != "full" else "Full fine-tune",
+                     "Memory (GB, before activations)": round(gb, 1), "Smallest GPU that fits": fits})
+pd.DataFrame(rows)'''),
+    md("""
+QLoRA is what made fine-tuning a 7B model possible on a free Colab GPU. The price: training is slower (weights
+are unpacked from 4 bits on the fly), and the result inherits a little of quantization's error.
+
+> **Takeaway (24):** QLoRA = a 4-bit frozen base + a trainable LoRA add-on. It turns "a cluster" into "one
+> small GPU".
+"""),
+    # ---------------------------------------------------------------- D
+    md(f"""
+## Part D · Distillation: a big model teaches a small one
+
+{concept_tag(26)}
+
+PowerCo sorts 50,000 tickets a day. A big model sorts them well, at a price per ticket. **Distillation**: let the
+big model (the **teacher**) label practice messages once, train a small model (the **student**) on those labels,
+then run the student on everything. Here the student is deliberately tiny, a word-counting classifier, so you can
+see the whole idea in seconds. In practice the student is a small LLM fine-tuned (often with LoRA) on the
+teacher's answers.
+"""),
+    code('''TEACHER = "sonnet"          # any model; you'll be asked for its key
+keys.need(TEACHER)
+d = customise.distill(TEACHER, n_train=160)
+print(f"Teacher labelled 160 practice messages for {models.usd(d['labelling_cost'])} (answered by {', '.join(d['providers'])})")
+print(f"On 30 real tickets with human labels: teacher {d['teacher_accuracy']:.0%}, student {d['student_accuracy']:.0%}; "
+      f"they agree on {d['agreement']:.0%}")
+pd.DataFrame(d["rows"])'''),
+    code('''per_day = 50_000
+teacher_month = d["teacher_cost_per_ticket"] * per_day * 30
+print(f"Teacher on every ticket: {models.usd(teacher_month)} a month")
+print(f"Student on every ticket: about $0 a month in API fees (it runs on any server), "
+      f"after a one-off {models.usd(d['labelling_cost'])} of labelling")
+print(f"The student is {d['student_size']:,} numbers; the teacher has billions.")'''),
+    md("""
+The student copies the teacher, mistakes included, and is only good at the one job it was trained for: ask it
+about refunds and it still answers with a label. Keep a test set with human labels (like the 30 here) and
+re-check the student whenever the teacher or the tickets change.
+
+Check the provider's terms before distilling: some don't allow using their outputs to train other models.
+
+> **Takeaway (26):** a big model's answers become training data for a small one. Much cheaper and faster on one
+> narrow job; only as good as the teacher, and only on that job.
+"""),
+    # ---------------------------------------------------------------- E
+    md("""
+## Part E · Optional: real LoRA on the open model
+
+On a GPU runtime (Colab: **Runtime → Change runtime type → T4 GPU**), this trains a rank-8 LoRA adapter on the
+small open model's attention, using six answers in PowerCo's house style, then asks a new question before and
+after. It installs `peft` and takes a minute or two. It's off by default.
+"""),
+    code('''RUN_REAL_LORA = False
+if RUN_REAL_LORA:
+    import subprocess, sys
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "peft"], check=True)
+    try:
+        out = customise.real_lora_demo(steps=60)
+        print(f"Trainable: {out['trainable']:,} of {out['total']:,} numbers ({out['trainable_share']:.2%})")
+        print(f"Training loss {out['first_loss']:.2f} -> {out['last_loss']:.2f}")
+        print("\\nBefore:", out["before"]); print("\\nAfter: ", out["after"])
+    except Exception as e:
+        print("Couldn't run the real LoRA demo:", e)
+else:
+    print("Skipped. Set RUN_REAL_LORA = True on a GPU runtime to try it.")'''),
+    md("""
+Expect the *style* to change (greeting, sign-off, citation) after six examples, and the *facts* to stay
+unreliable: the exit fee wasn't in the training answers. That's the takeaway from Part B, seen for real.
+
+### In the playground
+
+The **🛠️ Customise** tab: memory for any model size at any bit width, the LoRA and QLoRA calculator with GPU fit,
+quantization error, and distillation with the teacher of your choice.
+
+`docs/guides/lab07_for_managers.md` is a 15-minute guide for colleagues who don't code.
+"""),
+    code('''from llmlab.playground import launch
+app = launch()
+# app.close()'''),
+    md("""
+## Reflect
+
+1. PowerCo wants replies in its brand voice. Would you use a longer system prompt, few-shot examples, or LoRA?
+   What would make you move from one to the next?
+2. Legal asks whether a fine-tuned model "knows" the current refund policy. What do you answer?
+3. You distilled ticket sorting into a small model. What do you monitor after launch?
+
+**You've finished the seven labs.** The decks' five chains (Cost, Memory, Control, Truth, Customise) now each
+have code you've run. The map in the playground shows all 26 concepts and where you tried each one.
+"""),
+]

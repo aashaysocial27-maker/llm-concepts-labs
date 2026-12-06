@@ -4,11 +4,11 @@
     launch()            # in Colab: prints a public link to share; elsewhere http://127.0.0.1:7860
 
 Tabs
-- 🆚 Compare A/B (Labs 1 and 2): pick a model and write a prompt on each side; see the answers and every number
-  that depends on the choice: tokens, price per answer and per month, speed, context window, image support,
-  thinking, which settings are accepted.
-- 🔤 Tokens & cost (Lab 3): type anything and see its tokens; compare real counts with the 4-characters rule;
-  price it on every model; see how much of each context window it fills.
+- 🆚 Compare A/B (Labs 1-2): a model and a prompt on each side; both answers and everything that depends on them.
+- 🏁 Test set (Labs 1-2): 17 questions with known answers; models or prompt versions; the cheapest that passes.
+- 🔤 Tokens & cost (Lab 3): tokens, real counts vs the estimate, price on every model, context window fill.
+- 🧠 Inside & caching (Lab 4), 🎲 Next token & JSON (Lab 5), ✅ Check the answer (Lab 6), 🛠️ Customise (Lab 7):
+  built in tabs.py.
 
 Every tab starts with the concepts it covers, numbered as in the LLM Concepts decks.
 **Manager view** hides engineering details; **Engineer view** shows token IDs, settings and the raw request.
@@ -28,7 +28,7 @@ from . import concepts, keys, models, presets, providers, tokens
 
 warnings.filterwarnings("ignore", message=".*IProgress not found.*")
 
-PLAYGROUND_LABS = {1, 2, 3, 4, 5}       # labs with a tab in this version
+PLAYGROUND_LABS = {1, 2, 3, 4, 5, 6, 7}       # labs with a tab in this version
 EFFORTS = ["default", "low", "medium", "high", "xhigh", "max"]
 CSS = """
 .gradio-container {max-width: 1280px !important}
@@ -275,11 +275,11 @@ def build_ui():
                 set_id = gr.Button("Use this ID")
             ids_msg = gr.Markdown()
 
-        with gr.Accordion("Map: all 26 concepts (coloured = in this playground; grey = coming later)", open=False):
+        with gr.Accordion("Map: all 26 concepts, by lab (each tab covers one or two labs)", open=False):
             gr.HTML(concepts.map_html(playground_labs=PLAYGROUND_LABS))
 
         # ------------------------------------------------ Compare
-        with gr.Tab("🆚 Compare A/B (Labs 1–2)"):
+        with gr.Tab("🆚 Compare A/B"):
             gr.HTML(concepts.banner(1, where="this tab: model choice") + concepts.banner(2, where="this tab: the prompt"))
             with gr.Row():
                 names = list(presets.PRESETS) + [n for n in saved if n not in presets.PRESETS]
@@ -374,7 +374,7 @@ def build_ui():
         test_picked = tabs.build_testset_tab(gr, view, session)
 
         # ------------------------------------------------ Tokens & cost
-        with gr.Tab("🔤 Tokens & cost (Lab 3)"):
+        with gr.Tab("🔤 Tokens & cost"):
             gr.HTML(concepts.banner(3, where="this tab"))
             with gr.Row():
                 sample = gr.Dropdown(list(tokens.SAMPLES), value=list(tokens.SAMPLES)[0], label="Try a sample", scale=2)
@@ -406,8 +406,13 @@ def build_ui():
             demo.load(token_view, tok_inputs, tok_outputs)
 
         # ------------------------------------------------ Labs 4-7
-        inside_model = tabs.build_inside_tab(gr, view, session)
+        inside_model, kv_inputs, kv_output = tabs.build_inside_tab(gr, view, session)
+        demo.load(tabs.kv_view, kv_inputs, kv_output)
         json_model, nt_inputs, nt_outputs = tabs.build_next_tab(gr, view, session)
+        check_model, ck_inputs, ck_outputs = tabs.build_check_tab(gr, view, session)
+        demo.load(tabs.check_view, ck_inputs, ck_outputs)
+        teacher_model, cu_inputs, cu_outputs = tabs.build_customise_tab(gr, view, session)
+        demo.load(lambda a, b_, c, d, e, f: (*tabs.size_view(a, b_, c, d), tabs.quant_view(e, f)), cu_inputs, cu_outputs)
         demo.load(lambda t, T, p, w: (tabs.next_token_view(t, T, p), tabs.toy_write_view(w, T, p)),
                   nt_inputs, nt_outputs)
 
@@ -465,7 +470,7 @@ def build_ui():
 
         for s_ in sides:
             s_["model"].change(need_key_side, [s_["model"], session], [key_warn, keys_acc, s_["warn"]])
-        for dd in (inside_model, json_model):
+        for dd in (inside_model, json_model, check_model, teacher_model):
             dd.change(need_key, [dd, session], [key_warn, keys_acc])
         for group in (picked, test_picked):
             group.change(lambda ks, sess: next((need_key(k, sess) for k in (ks or [])

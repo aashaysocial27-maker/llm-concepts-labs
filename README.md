@@ -7,16 +7,19 @@ the prompt, the text) and see everything that depends on it.
 Every notebook opens with the concepts it covers, and every part is tagged with its concept number. Every playground
 tab does the same.
 
-| Lab | Step | Concepts | Status |
-|---|---|---|---|
-| 0 | Setup | | ✅ [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/00_setup.ipynb) |
-| 1 | Choose the model | 16 Model selection · 19 Reasoning models · 20 Multimodal · 21 Open vs closed · 22 Free APIs | playground tab ready; notebook coming |
-| 2 | Build the prompt | 7 System prompts · 6 Prompt engineering · 8 Few-shot · 18 Chain of thought | playground tab ready; notebook coming |
-| 3 | Count & price it | 1 Tokenization · 13 Token estimation · 4 Context window · 12 Token pricing | ✅ [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/03_count_and_price.ipynb) |
-| 4 | The model reads it | 2 Transformer · 3 Self-attention · 17 KV cache · 10 Prompt caching · 11 Cache-friendly order | coming |
-| 5 | The model writes | 5 Temperature & top-p · 9 Structured outputs | coming |
-| 6 | Check the answer | 14 Hallucinations · 15 Grounding with IDs | coming |
-| 7 | Improve & customise | 25 Quantization · 23 LoRA · 24 QLoRA · 26 Distillation | coming |
+| Lab | Step | Concepts | Notebook | Manager guide |
+|---|---|---|---|---|
+| 0 | Setup |  | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/00_setup.ipynb) |  |
+| 1 | Choose the model | 16 Model selection · 19 Reasoning models · 20 Multimodal · 21 Open vs closed · 22 Free APIs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/01_choose_the_model.ipynb) | [15 minutes](docs/guides/lab01_for_managers.md) |
+| 2 | Build the prompt | 7 System prompts · 6 Prompt engineering · 8 Few-shot · 18 Chain of thought | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/02_build_the_prompt.ipynb) | [15 minutes](docs/guides/lab02_for_managers.md) |
+| 3 | Count & price it | 1 Tokenization · 13 Token estimation · 4 Context window · 12 Token pricing | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/03_count_and_price.ipynb) | [15 minutes](docs/guides/lab03_for_managers.md) |
+| 4 | The model reads it | 2 Transformer · 3 Self-attention · 17 KV cache · 10 Prompt caching · 11 Cache-friendly order | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/04_model_reads_it.ipynb) | [15 minutes](docs/guides/lab04_for_managers.md) |
+| 5 | The model writes | 5 Temperature & top-p · 9 Structured outputs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/05_model_writes.ipynb) | [15 minutes](docs/guides/lab05_for_managers.md) |
+| 6 | Check the answer | 14 Hallucinations · 15 Grounding with IDs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/06_check_the_answer.ipynb) | [15 minutes](docs/guides/lab06_for_managers.md) |
+| 7 | Improve & customise | 25 Quantization · 23 LoRA · 24 QLoRA · 26 Distillation | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/07_improve_and_customise.ipynb) | [15 minutes](docs/guides/lab07_for_managers.md) |
+
+Each notebook has ✏️ exercises with automatic checks (a reference answer steps in if yours isn't right yet, so
+**Run all** always works); solved versions are in `notebooks/solutions/`. Every lab runs free with no key.
 
 ## What answers
 
@@ -48,22 +51,33 @@ from llmlab.playground import launch
 launch()        # in Colab: a public link you can share while the notebook runs
 ```
 
-- **🆚 Compare A/B:** a model, system prompt, few-shot examples, JSON schema, temperature and effort on each side,
-  with a shared message and documents. You see both answers, a table of everything that depends on the choice
-  (tokens, price per answer and per month, speed, context window, images, thinking, accepted settings), and a word
-  diff. Start from a ready-made experiment or write your own, and save it.
-- **🔤 Tokens & cost:** type anything and see its tokens, real counts against the 4-characters estimate, the price on
-  every model and how much of each context window it fills. Train your own tiny tokenizer.
-- **Manager view** hides token IDs and engineering settings. Guides for managers: `docs/guides/`.
+- **🆚 Compare A/B** (Labs 1, 2): a model, system prompt, few-shot examples, JSON schema, temperature and effort on
+  each side, with a shared message, documents and an optional image. You see both answers, a table of everything
+  that depends on the choice (tokens, price per answer and per month, speed, context window, images, thinking,
+  accepted settings), and a word diff. Start from a ready-made experiment or write your own, and save it.
+- **🏁 Test set** (Labs 1, 2): 17 PowerCo questions with known answers; compare models on one prompt, or prompt
+  versions on one model, and see the cheapest that passes your mark.
+- **🔤 Tokens & cost** (Lab 3): type anything and see its tokens, real counts against the 4-characters estimate,
+  the price on every model and how much of each context window it fills. Train your own tiny tokenizer.
+- **🧠 Inside & caching** (Lab 4): attention for any text, the KV cache's work and memory, and prompt caching
+  (simulated, and for real with a key).
+- **🎲 Next token & JSON** (Lab 5): next-token probabilities with temperature and top-p; sorting tickets into JSON
+  asked in words, cleaned by code, or with a schema.
+- **✅ Check the answer** (Lab 6): every claim checked against its cited source, a guard, and the test set with and
+  without documents.
+- **🛠️ Customise** (Lab 7): memory to run and fine-tune any model size (full, LoRA, QLoRA), quantization error,
+  and distillation from the teacher of your choice.
+- **Manager view** hides token IDs and engineering settings. Each tab starts with the concepts it covers.
 
 ## Layout
 
 ```
-llmlab/            concepts (the 26 and their labs), models, tokens, providers, the offline demo, presets,
-                   checks for the exercises, and the playground
+llmlab/            concepts (the 26 and their labs), models, keys, providers, the offline demo, presets,
+                   one module per lab (choose, prompts, tokens, inside, sampling, grounding, customise),
+                   evals (the test set), checks for the exercises, and the playground (playground, tabs)
 notebooks/         learner notebooks (with ✏️ TODOs) and solutions/
 tools/             build_notebooks.py (notebooks are built from tools/nblabs/), run_notebooks.py
-docs/guides/       15-minute guides for managers (Labs 1, 2, 3, 6)
+docs/guides/       15-minute guides for managers, one per lab
 tests/
 ```
 

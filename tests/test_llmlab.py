@@ -18,7 +18,7 @@ def test_banner_and_map_name_the_concepts():
     html = concepts.banner(3)
     for i in (1, 13, 4, 12):
         assert concepts.CONCEPTS[i][0] in html
-    assert "coming" in concepts.map_html(playground_labs={3})
+    assert "notebook ready" in concepts.map_html(playground_labs={3}) and "coming" not in concepts.map_html()
 
 
 def test_tokenizer_round_trips_text():

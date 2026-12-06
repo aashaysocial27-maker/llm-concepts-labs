@@ -359,3 +359,102 @@ def check_parse_json_reply(fn):
             return sampling.parse_json_reply
     _ok("parse_json_reply: rescues JSON wrapped in fences or words, and gives up on what isn't JSON.")
     return fn
+
+
+# ------------------------------------------------------------------ Lab 6
+def check_numbers(fn):
+    from . import grounding
+    for t in ["Two payments of ₹1,200 on 2 Dec.", "Call 105, or 0800 123 456.", "A $500 refund takes 10 days.",
+              "No numbers here", "Up to 3.5% off."]:
+        got, err = _safe(fn, t)
+        want = grounding.numbers(t)
+        if err or set(got or []) != want:
+            _fail(f"numbers({t!r}) gave {err or got}, expected {want}",
+                  "grounding.NUMBER.findall(text), then remove commas and a trailing '.' from each; return a set")
+            return grounding.numbers
+    _ok("numbers: amounts and counts, written the same way whatever the formatting.")
+    return fn
+
+
+def check_is_supported(fn):
+    from . import grounding, presets
+    src = presets.ARTICLES["duplicate-payments"]
+    cases = ["PowerCo reverses duplicate charges within 5 working days.",
+             "PowerCo reverses duplicate charges within 3 working days.",
+             "Duplicate charges get a $10 credit.",
+             "Bitcoin payments are accepted.", "The second payment is a duplicate."]
+    for c in cases:
+        got, err = _safe(fn, c, src)
+        want = grounding.is_supported(c, src)
+        if err or bool(got) != want:
+            _fail(f"is_supported({c!r}) gave {err or got}, expected {want}",
+                  "every number in the claim must be in the source (numbers(claim) <= numbers(source)); then at least "
+                  "half of the claim's content words (sim.words, minus sim.STOP, longer than 2) must be in the source")
+            return grounding.is_supported
+    _ok("is_supported: a wrong number fails even when every word matches.")
+    return fn
+
+
+def check_guard(fn):
+    from . import grounding, presets
+    doc = [("duplicate-payments", presets.ARTICLES["duplicate-payments"])]
+    for a in ["PowerCo reverses duplicate charges within 5 working days [duplicate-payments].",
+              "Duplicate charges are reversed within 3 working days [duplicate-payments].",
+              "PowerCo reverses duplicate charges within 5 working days [duplicate-payments]. "
+              "You also get a $10 credit [refunds]."]:
+        got, err = _safe(fn, a, doc)
+        want = grounding.guard(a, doc)
+        if err or got != want:
+            _fail(f"guard({a!r}) gave {err or got!r}, expected {want!r}",
+                  "check_answer(answer, documents); keep f\"{claim} [{cites}]\" for rows with ok; join with spaces; "
+                  "grounding.FALLBACK if nothing is left")
+            return grounding.guard
+    _ok("guard: only claims a source supports reach the customer.")
+    return fn
+
+
+# ------------------------------------------------------------------ Lab 7
+def check_quantize(qfn, dqfn):
+    import numpy as np
+    from . import customise
+    w = np.random.default_rng(3).normal(0, 0.05, (8, 16))
+    for bits, gs in [(8, None), (4, None), (4, 16), (2, 8)]:
+        got, err = _safe(qfn, w, bits, gs)
+        want = customise.quantize(w, bits, gs)
+        ok = (not err and isinstance(got, tuple) and np.array_equal(np.asarray(got[0]), want[0])
+              and np.allclose(got[1], want[1]))
+        if ok:
+            back, err2 = _safe(dqfn, got[0], got[1], w.shape)
+            ok = not err2 and np.allclose(back, customise.dequantize(*want, w.shape))
+        if not ok:
+            _fail(f"quantize(bits={bits}, group_size={gs}) doesn't match the reference" + (f": {err}" if err else ""),
+                  "levels = 2**(bits-1) - 1; reshape to (-1, group_size) or (1, -1); scale = max|w| per row / levels; "
+                  "q = clip(round(w / scale), -levels, levels) as int8; dequantize = (q * scale).reshape(shape)")
+            return customise.quantize, customise.dequantize
+    _ok("quantize/dequantize: fewer bits, a scale per group, and a small rounding error.")
+    return qfn, dqfn
+
+
+def check_lora_params(fn):
+    from . import customise
+    for args in [(4096, 4096, 8), (4096, 11008, 16), (64, 64, 1)]:
+        got, err = _safe(fn, *args)
+        if err or got != customise.lora_params(*args):
+            _fail(f"lora_params{args} gave {err or got}, expected {customise.lora_params(*args):,}",
+                  "A is r x d_in and B is d_out x r: r * d_in + d_out * r")
+            return customise.lora_params
+    _ok("lora_params: a rank-8 adapter on a 4096 x 4096 matrix trains 0.4% of its numbers.")
+    return fn
+
+
+def check_finetune_memory(fn):
+    from . import customise
+    for args in [(7e9, "full", 0), (7e9, "lora", 4e6), (7e9, "qlora", 4e6), (70e9, "qlora", 4e7)]:
+        got, err = _safe(fn, *args)
+        want = customise.finetune_memory_gb(*args)
+        if err or not isinstance(got, (int, float)) or abs(got - want) > 1e-6:
+            _fail(f"finetune_memory_gb{args} gave {err or got}, expected {want:.2f}",
+                  "base = params * BYTES[method]; plus trainable * 16 unless the method is 'full'; divide by 1e9")
+            return customise.finetune_memory_gb
+    _ok("finetune_memory_gb: QLoRA fits a 7B fine-tune on a free Colab GPU; full fine-tuning needs several big ones.")
+    return fn

@@ -64,7 +64,7 @@ def testset_view(what, picked, version, custom_system, effort, pass_mark, per_da
 
 
 def build_testset_tab(gr, view, session):
-    with gr.Tab("🏁 Test set (Labs 1–2)"):
+    with gr.Tab("🏁 Test set"):
         gr.HTML(concepts.banner(1, [16, 19], where="this tab") + concepts.banner(2, where="this tab"))
         gr.Markdown(f"Run all **{len(evals.GOLDEN)} PowerCo questions with known answers** "
                     f"({sum(not g['answerable'] for g in evals.GOLDEN)} that the articles *don't* answer: a good "
@@ -138,7 +138,7 @@ def cache_real_view(model_key, session=None):
 
 def build_inside_tab(gr, view, session):
     from . import inside
-    with gr.Tab("🧠 Inside & caching (Lab 4)"):
+    with gr.Tab("🧠 Inside & caching"):
         gr.HTML(concepts.banner(4, where="this tab"))
         gr.Markdown("### Self-attention (concepts 2, 3): which earlier words does each word look at?")
         att_text = gr.Textbox(presets.ASHA, lines=2, label="Text (load the open model in a notebook to see its real "
@@ -173,7 +173,7 @@ def build_inside_tab(gr, view, session):
         real_btn = gr.Button("Send twice to the model above")
         real_df = gr.Dataframe(wrap=True)
         real_btn.click(cache_real_view, [cm, session], real_df)
-    return cm
+    return cm, [kp, kn, kc], kv_md
 
 
 # ------------------------------------------------------------------ 🎲 Next token & JSON (Lab 5)
@@ -219,7 +219,7 @@ def json_view(model_key, n, session=None):
 
 def build_next_tab(gr, view, session):
     from . import sampling
-    with gr.Tab("🎲 Next token & JSON (Lab 5)"):
+    with gr.Tab("🎲 Next token & JSON"):
         gr.HTML(concepts.banner(5, where="this tab"))
         gr.Markdown("### Temperature and top-p (concept 5): how the next token is picked")
         nt_text = gr.Textbox("Your bill is", label="Text so far (the open model's real scores when it's loaded in a "
@@ -249,3 +249,147 @@ def build_next_tab(gr, view, session):
         jb = gr.Dataframe(label="Replies asked for in words that code couldn't use", wrap=True, max_height=320)
         jgo.click(json_view, [jm, jn, session], [jt, jb])
     return jm, [nt_text, nt_t, nt_p, tw_prompt], [nt_html, tw_md]
+
+
+# ------------------------------------------------------------------ ✅ Check the answer (Lab 6)
+CHECK_EXAMPLE = ("PowerCo reverses duplicate charges within 5 working days [duplicate-payments]. "
+                 "The money is usually back within 3 working days [duplicate-payments]. "
+                 "You will also get a $10 goodwill credit [refunds]. Most banks show the reversal the next day.")
+
+
+def check_view(answer, docs_txt):
+    from . import grounding
+    docs = presets.parse_docs(docs_txt)
+    rows = grounding.check_answer(answer or "", docs)
+    df = pd.DataFrame([{"Claim": r["claim"], "Cites": r["cites"], "Verdict": ("✅ " if r["ok"] else "❌ ") + r["verdict"]}
+                       for r in rows]) if rows else pd.DataFrame([{"Claim": "(no claims found)"}])
+    made_up = grounding.invented(answer or "")
+    return (df, grounding.guard(answer or "", docs),
+            f"**Numbers in no PowerCo article:** {', '.join(made_up) if made_up else 'none'}")
+
+
+def generate_for_check(question, model_key, grounded, session=None):
+    from . import evals, providers
+    docs = evals.retrieve(question or "", 3) if grounded else []
+    system = presets.POWERCO_SYSTEM if grounded else "You are PowerCo's customer support assistant. Be brief."
+    r = providers.run(model_key, providers.Request(user=question or "", system=system, documents=docs), session)
+    docs_txt = "\n\n".join(f"[{d}]\n{t}" for d, t in docs)
+    return r.text, docs_txt
+
+
+def grounding_view(model_key, session=None):
+    from . import grounding
+    return pd.DataFrame([{"Setup": rep["label"], "Correct": f"{rep['accuracy']:.0%}",
+                          "Wrong but confident": f"{rep['wrong_and_confident']:.0%}",
+                          "Invented numbers": f"{rep['invented_rate']:.0%}", "Answered by": ", ".join(rep["providers"])}
+                         for rep in grounding.compare_grounding(model_key, session)])
+
+
+def build_check_tab(gr, view, session):
+    with gr.Tab("✅ Check the answer"):
+        gr.HTML(concepts.banner(6, where="this tab"))
+        gr.Markdown("Every claim in an answer is checked against the source it cites: is there a citation, was that "
+                    "source given, and does it say this (same numbers, mostly the same words)? The **guard** lets "
+                    "only supported claims through.")
+        with gr.Row():
+            q = gr.Textbox("I was charged twice for my bill. When do I get the duplicate back?", label="Question", scale=3)
+            m = gr.Dropdown([c for c in models.choices() if c[1] != "offline"], value="haiku", label="Model", scale=1)
+        with gr.Row():
+            gen_grounded = gr.Button("Answer WITH documents and citation rules")
+            gen_free = gr.Button("Answer WITHOUT documents")
+        ans = gr.Textbox(CHECK_EXAMPLE, lines=4, label="Answer to check (edit it: change a number, remove a citation)")
+        docs = gr.Textbox(presets.docs_text("duplicate-payments"), lines=6,
+                          label="Sources the answer was given ('[id]' on its own line starts one)")
+        go = gr.Button("✅ Check every claim", variant="primary")
+        table = gr.Dataframe(wrap=True)
+        invented_md = gr.Markdown()
+        guarded = gr.Textbox(label="What the guard sends to the customer", lines=2)
+        go.click(check_view, [ans, docs], [table, guarded, invented_md])
+        gen_grounded.click(lambda a, b, s: generate_for_check(a, b, True, s), [q, m, session], [ans, docs]).then(
+            check_view, [ans, docs], [table, guarded, invented_md])
+        gen_free.click(lambda a, b, s: generate_for_check(a, b, False, s), [q, m, session], [ans, docs]).then(
+            check_view, [ans, docs], [table, guarded, invented_md])
+        gr.Markdown("### The test set three ways: no documents, documents + rules, and with the guard")
+        cmp_btn = gr.Button("Run (51 calls)")
+        cmp_df = gr.Dataframe(wrap=True)
+        cmp_btn.click(grounding_view, [m, session], cmp_df)
+    return m, [ans, docs], [table, guarded, invented_md]
+
+
+# ------------------------------------------------------------------ 🛠️ Customise (Lab 7)
+def size_view(params_b, bits, rank, method_targets):
+    from . import customise
+    params = float(params_b) * 1e9
+    scale = params / 7e9                                   # LoRA size scales roughly with the model
+    trainable = customise.lora_total(int(rank), tuple(method_targets or ["q", "v"])) * scale
+    rows = []
+    for method, label in [("full", "Full fine-tune"), ("lora", "LoRA"), ("qlora", "QLoRA")]:
+        gb = customise.finetune_memory_gb(params, method, trainable)
+        rows.append({"Method": label, "Trains": f"{params if method == 'full' else trainable:,.0f} numbers",
+                     "Memory (GB, +20% for activations)": round(gb * 1.2, 1),
+                     "Smallest GPU that fits": next((g for g, m in customise.GPUS if gb * 1.2 <= m), "several GPUs")})
+    run_gb = customise.model_memory_gb(params, int(bits))
+    head = (f"**Just running it** at {int(bits)}-bit: **{run_gb:,.1f} GB** of weights "
+            f"({next((g for g, m in customise.GPUS if run_gb * 1.2 <= m), 'several GPUs')}). "
+            f"A rank-{int(rank)} LoRA adapter trains about **{trainable / params:.3%}** of the model.")
+    return head, pd.DataFrame(rows)
+
+
+def quant_view(bits, group):
+    from . import customise
+    import numpy as np
+    gs = None if group == "whole matrix" else int(group)
+    w = customise.open_model_layer()
+    src = "the open model's first feed-forward matrix" if w is not None else "random weights shaped like a model's"
+    if w is None:
+        w = np.random.default_rng(0).normal(0, 0.02, (896, 896))
+    err = customise.quant_error(w, int(bits), gs)
+    agree = customise.quantized_decoder_agreement(int(bits), gs if gs and gs <= 64 else None)
+    return (f"**{int(bits)}-bit**, one scale per {group}: average error **{err:.1%}** on {src}; the tiny transformer "
+            f"picks the same next token **{agree:.0%}** of the time. Size: **{int(bits) / 16:.0%}** of 16-bit. "
+            "Real LLMs usually tolerate 4-bit better than this tiny model: test on your own questions.")
+
+
+def distill_view(teacher, n, session=None):
+    from . import customise
+    d = customise.distill(teacher, int(n), session)
+    head = (f"Teacher **{models.get(teacher).label}** labelled {int(n)} practice messages for "
+            f"**{models.usd(d['labelling_cost'])}**. On 30 real tickets: teacher **{d['teacher_accuracy']:.0%}**, "
+            f"student **{d['student_accuracy']:.0%}** (they agree on {d['agreement']:.0%}). At 50,000 tickets a day the "
+            f"teacher costs **{models.usd(d['teacher_cost_per_ticket'] * 50_000 * 30)} a month**; the student about $0 "
+            f"in API fees. Answered by: {', '.join(d['providers'])}.")
+    return head, pd.DataFrame(d["rows"])
+
+
+def build_customise_tab(gr, view, session):
+    with gr.Tab("🛠️ Customise"):
+        gr.HTML(concepts.banner(7, where="this tab"))
+        gr.Markdown("### Will it fit? Running and fine-tuning (concepts 25, 23, 24)")
+        with gr.Row():
+            pb = gr.Slider(0.5, 405, 7, step=0.5, label="Model size (billions of weights)")
+            bits = gr.Radio([16, 8, 4], value=16, label="Bits per weight to run it (concept 25)")
+            rank = gr.Slider(1, 128, 16, step=1, label="LoRA rank r (concept 23)")
+            targets = gr.CheckboxGroup(["q", "k", "v", "o", "gate", "up", "down"], value=["q", "v"],
+                                       label="Matrices LoRA trains")
+        size_md = gr.Markdown()
+        size_df = gr.Dataframe(wrap=True)
+        for c in (pb, bits, rank, targets):
+            c.change(size_view, [pb, bits, rank, targets], [size_md, size_df], show_progress="hidden")
+
+        gr.Markdown("### Quantization error (concept 25)")
+        with gr.Row():
+            qb = gr.Slider(2, 8, 4, step=1, label="Bits")
+            qg = gr.Radio(["whole matrix", "32", "64", "128"], value="64", label="One scale per")
+        q_md = gr.Markdown()
+        for c in (qb, qg):
+            c.change(quant_view, [qb, qg], q_md, show_progress="hidden")
+
+        gr.Markdown("### Distillation (concept 26): a big model teaches a tiny one to sort tickets")
+        with gr.Row():
+            tm = gr.Dropdown([c for c in models.choices() if c[1] != "offline"], value="sonnet", label="Teacher")
+            tn = gr.Slider(40, 400, 160, step=20, label="Practice messages the teacher labels (one call each)")
+        dgo = gr.Button("▶ Distil", variant="primary")
+        d_md = gr.Markdown()
+        d_df = gr.Dataframe(wrap=True, max_height=360)
+        dgo.click(distill_view, [tm, tn, session], [d_md, d_df])
+    return tm, [pb, bits, rank, targets, qb, qg], [size_md, size_df, q_md]

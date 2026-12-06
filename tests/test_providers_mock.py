@@ -1,4 +1,4 @@
-"""OpenAI, xAI and Gemini calls against a local fake server: checks what we send and how we read the reply.
+"""Claude, OpenAI, xAI and Gemini calls against a local fake server: checks what we send and how we read the reply.
 
 No real API is called and no key is needed. The fake server answers in each API's documented response shape.
 """
@@ -58,7 +58,14 @@ class Fake(BaseHTTPRequestHandler):
                 "choices": [{"index": 0, "finish_reason": "stop",
                              "message": {"role": "assistant", "content": text}}],
                 "usage": {"prompt_tokens": 321, "completion_tokens": 140, "total_tokens": 461,
-                          "completion_tokens_details": {"reasoning_tokens": 120}}})
+                          "completion_tokens_details": {"reasoning_tokens": 120},
+                          "prompt_tokens_details": {"cached_tokens": 256}}})
+        if self.path.endswith("/v1/messages"):              # Claude
+            return self._send(200, {"id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
+                                    "content": [{"type": "text", "text": "Reversed within 5 working days."}],
+                                    "stop_reason": "end_turn", "stop_sequence": None,
+                                    "usage": {"input_tokens": 40, "output_tokens": 12,
+                                              "cache_read_input_tokens": 2000, "cache_creation_input_tokens": 0}})
         if self.path.endswith("/tokenize-text"):
             return self._send(200, {"token_ids": [{"token_id": i, "string_token": "t", "token_bytes": [116]}
                                                   for i in range(17)]})
@@ -81,6 +88,7 @@ def fake(monkeypatch_module):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_port}"
     monkeypatch_module.setenv("OPENAI_BASE_URL", url + "/v1")
+    monkeypatch_module.setenv("ANTHROPIC_BASE_URL", url)
     monkeypatch_module.setattr(providers, "XAI_BASE_URL", url + "/xai/v1")
     from google import genai
     real = genai.Client
@@ -99,7 +107,7 @@ def monkeypatch_module():
     mp.undo()
 
 
-SESSION = {"openai": "sk-test", "gemini": "g-test", "xai": "x-test"}
+SESSION = {"openai": "sk-test", "gemini": "g-test", "xai": "x-test", "anthropic": "a-test"}
 DOC = presets.parse_docs(presets.docs_text("duplicate-payments"))
 
 
@@ -178,3 +186,23 @@ def test_exact_counts_and_model_lists(fake):
 def test_no_key_means_offline_demo():
     r = providers.run("gemini-pro", providers.Request(user=presets.ASHA), {})
     assert r.provider == "offline" and "no Google Gemini API key" in r.notes[0]
+
+
+def test_claude_prompt_caching_marks_the_shared_part(fake):
+    req = providers.Request(user="When is my bill due?", system=presets.POWERCO_SYSTEM, documents=DOC, cache=True)
+    r = providers.run("haiku", req, SESSION)
+    assert r.provider == "claude" and r.cached_tokens == 2000 and r.input_tokens == 2040
+    card = providers.models.get("haiku")
+    assert abs(r.cost_usd - card.price(40, 12, 2000)) < 1e-12 and r.cost_usd < card.price(2040, 12)
+    assert any("read from the prompt cache" in n for n in r.notes)
+    body = _last("/v1/messages")[2]
+    content = body["messages"][-1]["content"]
+    assert content[0]["cache_control"] == {"type": "ephemeral"} and "</documents>" in content[0]["text"]
+    assert content[1]["text"] == "When is my bill due?" and "cache_control" not in content[1]
+    assert "temperature" not in body
+
+
+def test_openai_cached_tokens_are_priced_as_cached(fake):
+    r = providers.run("gpt-small", providers.Request(user=presets.ASHA, cache=True), SESSION)
+    card = providers.models.get("gpt-small")
+    assert r.cached_tokens == 256 and abs(r.cost_usd - card.price(321 - 256, 140, 256)) < 1e-12

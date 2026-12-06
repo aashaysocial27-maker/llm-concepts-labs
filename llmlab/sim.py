@@ -17,6 +17,17 @@ STOP = set("a an the is are was were i my me you your we our to of for in on at 
 
 # What an ungrounded model "remembers": plausible, confident, and not PowerCo's actual policy (concept 14).
 UNGROUNDED = [
+    (("student",), "Yes, students get 10% off their unit rate with a valid student card."),
+    (("bitcoin", "crypto"), "Yes, we accept Bitcoin and other major cryptocurrencies through the app."),
+    (("gas",), "Gas costs 7.5 cents per kWh on our standard plan."),
+    (("late",), "The late payment fee is $10, added 30 days after the due date."),
+    (("exit",), "The exit fee is $75 per fuel if you leave a fixed tariff early."),
+    (("paper",), "Paper bills are free for all customers."),
+    (("compensation",), "You can claim $20 if your power is off for more than 24 hours."),
+    (("ev", "night"), "Electricity on EV Night costs 9 cents per kWh after midnight."),
+    (("hours", "open", "phone line"), "Our phone lines are open 24 hours a day, 7 days a week."),
+    (("priority", "register"), "To join the Priority Services Register, fill in the form at any post office."),
+    (("test",), "A meter test is free and takes 2 working days."),
     (("twice", "duplicate", "double", "charged"),
      "Duplicate charges are usually reversed automatically within 3 to 5 business days."),
     (("refund",), "Refunds are normally processed within 5 to 7 business days."),
