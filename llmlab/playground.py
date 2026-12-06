@@ -409,7 +409,7 @@ def build_ui():
         inside_model, kv_inputs, kv_output = tabs.build_inside_tab(gr, view, session)
         demo.load(tabs.kv_view, kv_inputs, kv_output)
         json_model, nt_inputs, nt_outputs = tabs.build_next_tab(gr, view, session)
-        check_model, ck_inputs, ck_outputs = tabs.build_check_tab(gr, view, session)
+        check_model, ck_inputs, ck_outputs, search_names = tabs.build_check_tab(gr, view, session)
         demo.load(tabs.check_view, ck_inputs, ck_outputs)
         teacher_model, cu_inputs, cu_outputs = tabs.build_customise_tab(gr, view, session)
         demo.load(lambda a, b_, c, d, e, f: (*tabs.size_view(a, b_, c, d), tabs.quant_view(e, f)), cu_inputs, cu_outputs)
@@ -472,6 +472,12 @@ def build_ui():
             s_["model"].change(need_key_side, [s_["model"], session], [key_warn, keys_acc, s_["warn"]])
         for dd in (inside_model, json_model, check_model, teacher_model):
             dd.change(need_key, [dd, session], [key_warn, keys_acc])
+        search_names.change(lambda ns, sess: next((need_key(k, sess) for n, k in
+                                                   (("OpenAI", "gpt-small"), ("Gemini", "gemini-flash"))
+                                                   if any(n in x for x in (ns or []))
+                                                   and not keys.has(models.get(k).provider_key, sess)),
+                                                  (gr.update(visible=False), gr.update())),
+                            [search_names, session], [key_warn, keys_acc])
         test_grader.change(lambda k, sess: (gr.update(visible=False), gr.update()) if k == tabs.EXACT
                            else need_key(k, sess), [test_grader, session], [key_warn, keys_acc])
         for group in (picked, test_picked):

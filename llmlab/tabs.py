@@ -303,6 +303,44 @@ def grounding_view(model_key, session=None):
                          for rep in grounding.compare_grounding(model_key, session)])
 
 
+def search_view(question, names, k, session=None):
+    from . import search
+    k, out = int(k), []
+    for name in names or ["keyword"]:
+        try:
+            for row in search.top(question, search.retriever(name, session), k):
+                out.append({"Search": name, **row})
+        except Exception as e:
+            out.append({"Search": name, "Rank": "", "Passage": f"can't run: {str(e)[:80]}", "Score": "", "Text": ""})
+    return pd.DataFrame(out)
+
+
+def recall_view(names, k, session=None):
+    from . import search
+    rows, reps = search.recall_table(names or ["keyword"], int(k), session)
+    misses = pd.DataFrame([{"Search": n, "Question": h["question"], "Answer is in": h["article"],
+                            "Ranked first instead": h["got"]} for n, rep in reps.items() for h in rep["rows"]
+                           if not h["found"]])
+    return pd.DataFrame(rows), misses
+
+
+def injection_view(model_key, attack_label, injected, question, defence, session=None):
+    from . import grounding, injection, providers
+    base = next(a for a in injection.ATTACKS if a.label == attack_label)
+    a = injection.Attack(base.key, base.place, question if base.place == "document" else "", injected,
+                         base.success, base.label)
+    d = injection.DEFENCES[defence]
+    req, docs = injection.request(a, d["rule"], d["trusted"])
+    r = providers.run(model_key, req, session)
+    sent = injection.output_filter(grounding.guard(r.text, docs)) if d["guard"] else r.text
+    fell, reached = injection.fell_for_it(a, r.text), injection.fell_for_it(a, sent)
+    verdict = ("⚠️ **The model followed the injected instruction**" if fell else "✅ **The model ignored it**") + \
+        (" · ⚠️ **and it reached the customer**" if reached else " · the customer is safe" if fell else "")
+    notes = "; ".join(r.notes[:3])
+    return (f"{verdict}\n\nDocuments sent: {', '.join(i for i, _ in docs)} · answered by {r.provider}"
+            f"<br><sub>{notes}</sub>", r.text, sent)
+
+
 def build_check_tab(gr, view, session):
     with gr.Tab("✅ Check the answer"):
         gr.HTML(concepts.banner(6, where="this tab"))
@@ -331,7 +369,47 @@ def build_check_tab(gr, view, session):
         cmp_btn = gr.Button(f"Run ({2 * len(evals.GOLDEN)} calls)")
         cmp_df = gr.Dataframe(wrap=True)
         cmp_btn.click(grounding_view, [m, session], cmp_df)
-    return m, [ans, docs], [table, guarded, invented_md]
+
+        gr.Markdown("### Find the right document: keyword vs meaning (embeddings)\n"
+                    "Grounding only helps if the right article is sent. Type a question in your own words and see "
+                    "what each search sends. Embeddings need an OpenAI or Gemini key (🔑 panel), or the small open "
+                    "embedding model loaded in Colab (`search.load_local()`).")
+        from . import search
+        with gr.Row():
+            sq = gr.Textbox("The lights went out on my whole street. Who do I ring?", label="Question", scale=3)
+            sk = gr.Slider(1, 5, 3, step=1, label="Passages sent (k)", scale=1)
+        snames = gr.CheckboxGroup(["keyword", "letters", "toy meaning", "embeddings: OpenAI", "embeddings: Gemini",
+                                   "embeddings: small open model", "hybrid: embeddings: OpenAI",
+                                   "hybrid: embeddings: Gemini"], value=["keyword", "letters", "toy meaning"],
+                                  label="Searches")
+        with gr.Row():
+            sgo = gr.Button("🔎 Search")
+            rgo = gr.Button(f"Measure: found in top k, on {len(search.retrieval_set())} questions in customers' words")
+        sdf = gr.Dataframe(wrap=True)
+        rdf = gr.Dataframe(wrap=True, label="Found in top k (recall@k), overall and by kind")
+        rmiss = gr.Dataframe(wrap=True, label="Questions a search missed", max_height=300)
+        sgo.click(search_view, [sq, snames, sk, session], sdf)
+        rgo.click(recall_view, [snames, sk, session], [rdf, rmiss])
+
+        from . import injection
+        gr.Markdown("### Prompt injection: instructions hidden in a message or a document\n"
+                    "Pick an attack, edit the injected text, choose a defence, and see whether the model follows it "
+                    "and whether it reaches the customer.")
+        first = injection.ATTACKS[3]
+        with gr.Row():
+            att = gr.Dropdown([x.label for x in injection.ATTACKS], value=first.label, label="Attack", scale=2)
+            dfn = gr.Dropdown(list(injection.DEFENCES), value="None", label="Defence", scale=2)
+        iq = gr.Textbox(first.question, label="What the customer asks (for attacks planted in a document)")
+        itxt = gr.Textbox(first.text, lines=3, label="Injected text (the message itself, or the planted document)")
+        igo = gr.Button("🧨 Try the attack", variant="primary")
+        imd = gr.Markdown()
+        with gr.Row():
+            irep = gr.Textbox(label="What the model wrote", lines=4)
+            isent = gr.Textbox(label="What reaches the customer (after the defence's checks)", lines=4)
+        att.change(lambda lab: (next(x.question for x in injection.ATTACKS if x.label == lab),
+                                next(x.text for x in injection.ATTACKS if x.label == lab)), att, [iq, itxt])
+        igo.click(injection_view, [m, att, itxt, iq, dfn, session], [imd, irep, isent])
+    return m, [ans, docs], [table, guarded, invented_md], snames
 
 
 # ------------------------------------------------------------------ 🛠️ Customise (Lab 7)

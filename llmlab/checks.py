@@ -376,6 +376,19 @@ def check_numbers(fn):
     return fn
 
 
+def check_cosine(fn):
+    from . import search
+    for a, b in [([1, 0], [1, 0]), ([1, 0], [0, 1]), ([1, 1], [2, 2]), ([3, 4], [-3, -4]), ([1, 2, 3], [1, 0, 1])]:
+        got, err = _safe(fn, a, b)
+        want = search.cosine(a, b)
+        if err or got is None or abs(float(got) - want) > 1e-6:
+            _fail(f"cosine({a}, {b}) gave {err or got}, expected {want:.3f}",
+                  "np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))")
+            return search.cosine
+    _ok("cosine: the same direction scores 1 whatever the length; unrelated scores 0.")
+    return fn
+
+
 def check_is_supported(fn):
     from . import grounding, presets
     src = presets.ARTICLES["duplicate-payments"]

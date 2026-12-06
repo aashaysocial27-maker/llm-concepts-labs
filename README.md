@@ -15,7 +15,7 @@ tab does the same.
 | 3 | Count & price it | 1 Tokenization · 13 Token estimation · 4 Context window · 12 Token pricing | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/03_count_and_price.ipynb) | [15 minutes](docs/guides/lab03_for_managers.md) |
 | 4 | The model reads it | 2 Transformer · 3 Self-attention · 17 KV cache · 10 Prompt caching · 11 Cache-friendly order | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/04_model_reads_it.ipynb) | [15 minutes](docs/guides/lab04_for_managers.md) |
 | 5 | The model writes | 5 Temperature & top-p · 9 Structured outputs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/05_model_writes.ipynb) | [15 minutes](docs/guides/lab05_for_managers.md) |
-| 6 | Check the answer | 14 Hallucinations · 15 Grounding with IDs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/06_check_the_answer.ipynb) | [15 minutes](docs/guides/lab06_for_managers.md) |
+| 6 | Check the answer | 14 Hallucinations · 15 Grounding with IDs | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/06_check_the_answer.ipynb) | [20 minutes](docs/guides/lab06_for_managers.md) |
 | 7 | Improve & customise | 25 Quantization · 23 LoRA · 24 QLoRA · 26 Distillation | [open in Colab](https://colab.research.google.com/github/aashaysocial27-maker/llm-concepts-labs/blob/main/notebooks/07_improve_and_customise.ipynb) | [15 minutes](docs/guides/lab07_for_managers.md) |
 
 Each notebook has ✏️ exercises with automatic checks (a reference answer steps in if yours isn't right yet, so
@@ -64,7 +64,8 @@ launch()        # in Colab: a public link you can share while the notebook runs
 - **🎲 Next token & JSON** (Lab 5): next-token probabilities with temperature and top-p; sorting tickets into JSON
   asked in words, cleaned by code, or with a schema.
 - **✅ Check the answer** (Lab 6): every claim checked against its cited source, a guard, and the test set with and
-  without documents.
+  without documents; keyword vs meaning-based search (embeddings, with an OpenAI or Gemini key); prompt
+  injection in a message or a planted document, against layered defences.
 - **🛠️ Customise** (Lab 7): memory to run and fine-tune any model size (full, LoRA, QLoRA), quantization error,
   and distillation from the teacher of your choice.
 - **Manager view** hides token IDs and engineering settings. Each tab starts with the concepts it covers.
@@ -74,7 +75,8 @@ launch()        # in Colab: a public link you can share while the notebook runs
 ```
 llmlab/            concepts (the 26 and their labs), models, keys, providers, the offline demo, presets,
                    one module per lab (choose, prompts, tokens, inside, sampling, grounding, customise),
-                   evals (the test set), checks for the exercises, and the playground (playground, tabs)
+                   evals (the test set), judge (the AI grader), search (embeddings),
+                   injection, checks for the exercises, and the playground (playground, tabs)
 notebooks/         learner notebooks (with ✏️ TODOs) and solutions/
 tools/             build_notebooks.py (notebooks are built from tools/nblabs/), run_notebooks.py
 docs/guides/       15-minute guides for managers, one per lab

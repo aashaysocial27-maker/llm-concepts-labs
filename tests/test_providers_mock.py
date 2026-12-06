@@ -43,6 +43,13 @@ class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
         SEEN.append(("POST", self.path, body, {k.lower(): v for k, v in self.headers.items()}))
+        if self.path.endswith("/embeddings"):
+            from llmlab import search
+            texts = body["input"] if isinstance(body["input"], list) else [body["input"]]
+            return self._send(200, {"object": "list", "model": body["model"],
+                                    "data": [{"object": "embedding", "index": i, "embedding": search.fingerprint(t)}
+                                             for i, t in enumerate(texts)],
+                                    "usage": {"prompt_tokens": 10, "total_tokens": 10}})
         if self.path.endswith("/chat/completions"):
             if body["model"] == "missing-model":
                 return self._send(404, {"error": {"message": "The model does not exist", "type": "invalid_request_error",
@@ -218,3 +225,12 @@ def test_ai_grader_uses_the_model_with_a_schema(fake):
     body = _last("/v1/chat/completions")[2]
     assert body["messages"][0]["content"] == judge.JUDGE_SYSTEM and "Required facts: 5 working days" in \
         body["messages"][-1]["content"]
+
+
+def test_embeddings_search_through_the_api(fake):
+    from llmlab import search
+    rows, reps = search.recall_table(["keyword", "embeddings: OpenAI", "hybrid: embeddings: OpenAI"], k=3,
+                                     session=SESSION)
+    assert set(reps) == {"keyword", "embeddings: OpenAI", "hybrid: embeddings: OpenAI"}
+    assert _last("/embeddings")[2]["model"] == search.EMBED_MODELS["openai"]
+    assert "embeddings: OpenAI" in search.available(SESSION)

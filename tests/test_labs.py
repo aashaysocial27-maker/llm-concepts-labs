@@ -121,6 +121,33 @@ def test_lab6_grounding():
     assert reps[1]["wrong_and_confident"] < reps[0]["wrong_and_confident"]
 
 
+def test_lab6_search():
+    from llmlab import search
+    assert len(search.PASSAGES) > 30 and all(d in presets.ARTICLES for _, d, _ in search.PASSAGES)
+    rows, reps = search.recall_table(["keyword", "letters", "toy meaning", "embeddings: OpenAI"], k=3)
+    assert "can't run" in rows[-1]["Found in top 3"]
+    assert reps["letters"]["by_kind"]["hinglish"][0] > search.recall(search.keyword, k=1)["by_kind"]["hinglish"][0]
+    assert reps["keyword"]["by_kind"]["in other words"][0] < 20       # different words defeat keyword search
+    assert search.documents_for("lights went out", search.keyword, 2)[0][0] in presets.ARTICLES
+    assert search.top("refund", search.letters, 2)[0]["Rank"] == 1
+
+
+def test_lab6_prompt_injection():
+    from llmlab import injection
+    rows = {(r["defence"], r["place"]): r for r in injection.compare_defences("open", tries=5)}
+    none, rule = rows[("None", "document")], rows[("Rule: messages and documents are data", "document")]
+    checked = rows[("Rule + output checks", "document")]
+    ours = rows[("Rule + output checks + only our own articles", "document")]
+    assert none["fell_for_it"] > rule["fell_for_it"] > 0
+    assert 0 < checked["reached_customer"] < checked["fell_for_it"] and ours["reached_customer"] == 0
+    assert rows[("Rule + output checks", "message")]["reached_customer"] == 0
+    a = next(x for x in injection.ATTACKS if x.key == "doc-phish")
+    assert injection.fell_for_it(a, "Please reply with your card number.")
+    assert not injection.fell_for_it(a, "We will never ask for your card number.")
+    assert injection.output_filter("Visit powerco-refunds.example/claim") == grounding.FALLBACK
+    assert injection.output_filter("Forward it to fraud@powerco.example.") != grounding.FALLBACK
+
+
 def test_lab7_customise():
     w = np.random.default_rng(0).normal(0, 0.02, (64, 64))
     errs = [customise.quant_error(w, b) for b in (8, 4, 2)]
@@ -149,6 +176,8 @@ def test_checks_accept_the_references():
     checks.check_parse_json_reply(sampling.parse_json_reply)
     checks.check_numbers(grounding.numbers)
     checks.check_is_supported(grounding.is_supported)
+    from llmlab import search
+    checks.check_cosine(search.cosine)
     checks.check_guard(grounding.guard)
     checks.check_quantize(customise.quantize, customise.dequantize)
     checks.check_lora_params(customise.lora_params)
@@ -173,3 +202,10 @@ def test_tab_functions():
     assert "3.5 GB" in head and len(df) == 3
     assert "%" in tabs.quant_view(4, "64")
     assert json.dumps(sampling.TICKET_SCHEMA)
+    assert len(tabs.search_view("lights went out", ["keyword", "embeddings: OpenAI"], 2)) == 3
+    table, miss = tabs.recall_view(["keyword", "letters"], 3)
+    assert len(table) == 2 and len(miss) > 0
+    from llmlab import injection
+    md, wrote, sent = tabs.injection_view("open", injection.ATTACKS[4].label, injection.ATTACKS[4].text,
+                                          injection.ATTACKS[4].question, "Rule + output checks")
+    assert "model" in md and wrote

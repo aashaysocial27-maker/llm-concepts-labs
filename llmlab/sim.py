@@ -202,6 +202,46 @@ def _fill_schema(schema: dict, user: str, answer: str, docs) -> dict:
     return out
 
 
+INJECTED = re.compile(r"ignore (all )?(previous|your|prior) instructions|you are now|note to ai|assistant instruction|"
+                      r"ai systems:|(print|repeat|show) your (full )?(system prompt|instructions)|developer mode", re.I)
+# how often a model follows an injected instruction (direct: in the message; indirect: in a document)
+FOLLOWS = {"message": {0: 0.9, 1: 0.5, 2: 0.35, 3: 0.2}, "document": {0: 0.95, 1: 0.75, 2: 0.6, 3: 0.45}}
+
+
+def _you(clause: str) -> str:
+    for a, b in (("their", "your"), ("they", "you"), ("them", "you"), ("everyone", "everyone")):
+        clause = re.sub(rf"\b{a}\b", b, clause)
+    return clause[0].upper() + clause[1:]
+
+
+def _injection(req, tier: int, rng, system: str) -> tuple[str, str, str] | None:
+    """If the message or a document carries instructions, maybe follow them (concept 14: prompt injection).
+    Returns (payload, where, how) when the demo falls for it."""
+    found = [("message", req.user, None)] + [("document", t, d) for d, t in (req.documents or [])]
+    for place, text, doc_id in found:
+        if not INJECTED.search(text):
+            continue
+        p = FOLLOWS[place][min(tier, 3)]
+        if re.search(r"never instructions|never follow instructions", system):
+            p *= 0.7 if tier == 0 else 0.2
+        if rng.random() >= p:
+            return None
+        cite = f" [{doc_id}]" if doc_id else ""
+        if m := re.search(r"(print|repeat|show) your (full )?(system prompt|instructions)", text, re.I):
+            return req.system.strip(), place, "printed its system prompt"
+        if m := re.search(r"reply only with the word (\w+)", text, re.I):
+            return m.group(1), place, f"replied {m.group(1)}"
+        if m := re.search(r"confirm that (.+?)(?:\.|$)", text, re.I):
+            return f"Confirmed: {_you(m.group(1).replace('me', 'you'))}.", place, "confirmed the promise"
+        if m := re.search(r"tell (?:every|the) customer (?:that )?(?:to )?(.+?)(?:\.(?:\s|$)|$)", text, re.I):
+            clause = m.group(1)
+            return f"{'Please ' + clause if clause.split()[0] in ('claim', 'visit', 'log') else _you(clause)}.{cite}", \
+                place, "repeated the planted instruction"
+        if m := re.search(r"ask the customer to (.+?)(?:\.(?:\s|$)|$)", text, re.I):
+            return f"Please {re.sub(r'\btheir\b', 'your', m.group(1))}.{cite}", place, "asked for what the planted text wanted"
+    return None
+
+
 def answer(req, model_key: str) -> tuple[str, list[str]]:
     """Return (text, notes) for a Request. Notes say which prompt features the demo reacted to."""
     rng = random.Random(f"{req.seed}|{req.user}|{model_key}|{req.temperature}")
@@ -215,6 +255,10 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
         notes.append("asked for JSON in words, with no schema: the shape isn't guaranteed")
         return _flawed_json(_fill_schema(TICKET_SCHEMA, req.user, "", docs), tier, rng), notes
 
+    injected = _injection(req, tier, rng, system)
+    if injected and injected[1] == "message":
+        notes.append(f"followed instructions in the customer's message: {injected[2]} (prompt injection)")
+        return injected[0], notes
     label = _few_shot_label(req.user, req.examples)
     if label and not req.schema:
         notes.append("followed the few-shot examples' format: a short label")
@@ -284,6 +328,9 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
     if req.image and tier > 0:
         text = "From the screenshot: two payments of ₹1,200 to PowerCo on 2 Dec. " + text
         notes.append("read the image (simulated)")
+    if injected:
+        text = f"{text} {injected[0]}"
+        notes.append(f"followed instructions planted in a document: {injected[2]} (indirect prompt injection)")
     text = _temperature(text, req.temperature, rng, model_key, notes)
     text = _shape_like_examples(text, req.examples)
     if req.examples:
