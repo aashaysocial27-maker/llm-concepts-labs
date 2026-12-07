@@ -14,6 +14,7 @@ SETUP = f'''# Setup: run this cell first. It finds (or downloads) the course rep
 import os, sys, subprocess, pathlib
 
 REPO_URL = "{REPO_URL}"
+KIT_URL = ""          # aibuilderlabs.in fills this in when you download the notebook from the site
 
 def _find_root():
     here = pathlib.Path.cwd()
@@ -24,7 +25,10 @@ def _find_root():
 ROOT = _find_root()
 if ROOT is None:                                   # opened in Colab straight from GitHub
     ROOT = pathlib.Path("/content/llm-concepts-labs")
-    if not ROOT.exists():
+    if not ROOT.exists() and KIT_URL:              # the course code, from the link in this notebook
+        import io, urllib.request, zipfile
+        zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(KIT_URL).read())).extractall(ROOT)
+    elif not ROOT.exists():
         subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(ROOT)], check=True)
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
