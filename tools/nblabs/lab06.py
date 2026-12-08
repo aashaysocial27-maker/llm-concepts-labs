@@ -35,10 +35,18 @@ Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a h
 """),
     md("## Setup"),
     code(SETUP),
-    code('''import pandas as pd
+    code('''# Load pandas for tables.
+#   Why: we compare answers side by side, like a review sheet.
+import pandas as pd
+# Load the course helpers: source checks, the test set, model calls, preset text, model cards, keys and checks.
+#   Why: they let you check answers against PowerCo's articles without building the plumbing.
 from llmlab import grounding, evals, providers, presets, models, keys, checks
 
+# Choose the model to test.
+#   Why: start with a cheap, fast one; you can swap in other companies' models later.
 MODEL = "haiku"          # try other companies' models too; you'll be asked for a key
+# Make sure there's a key for it, or the offline demo stands in.
+#   Why: the provider bills per call; the key never appears in the notebook.
 keys.need(MODEL)'''),
     # ---------------------------------------------------------------- A
     md(f"""
@@ -50,13 +58,25 @@ A model writes the most likely continuation of the text. Asked about PowerCo's p
 it writes what such policies *usually* say. That's a **hallucination**: not a bug in one model, but what any
 model does when it has to fill a gap.
 """),
-    code('''ungrounded = "You are PowerCo's customer support assistant. Be brief and helpful."
+    code('''# A system prompt with no policy documents.
+#   Why: shows what the model says when it has to guess PowerCo's rules.
+ungrounded = "You are PowerCo's customer support assistant. Be brief and helpful."
+# Start an empty list of results.
+#   Why: one row per question.
 rows = []
+# Take five test questions whose answers depend on PowerCo's own policy.
+#   Why: these are where a guess costs money or trust.
 for item in [g for g in evals.GOLDEN if g["id"] in ("duplicate", "late-fee", "compensation", "exit-fee", "student")]:
+    # Ask the model each question.
+    #   Why: the same way a customer would.
     r = providers.run(MODEL, providers.Request(user=item["question"], system=ungrounded))
+    # Record the question, the answer, what the policy really says, whether it's right, and who answered.
+    #   Why: puts the confident answer next to the truth.
     rows.append({"Question": item["question"], "Answer": r.text,
                  "PowerCo's policy says": ", ".join(item["must_include"]) or "(nothing: not in the articles)",
                  "Right?": "✅" if evals.score(item, r.text)["correct"] else "❌", "Answered by": r.provider})
+# Show the table.
+#   Why: wrong answers read just as confidently as right ones.
 pd.DataFrame(rows)'''),
     md("""
 Nothing in the wording warns you. A real model may be more careful than the offline demo, and may say it doesn't
@@ -68,15 +88,32 @@ Numbers are the easiest thing to check automatically. Everything below starts fr
 `grounding.NUMBER.findall(text)`, then remove commas and a trailing full stop, so `"₹1,200"` and `"₹1200."`
 both become `"₹1200"`.
 """),
-    code('''def numbers(text):
+    code('''# Define a function that finds every number in a text.
+#   Why: numbers (days, amounts) are the easiest claims to check automatically.
+def numbers(text):
+    # Find the numbers, drop commas and a trailing full stop, and return them as a set.
+    #   Why: so "1,000" and "1000." match the same figure in the policy.
     return {n.replace(",", "").rstrip(".") for n in grounding.NUMBER.findall(text)}''',
-         '''def numbers(text):
+         '''# Define a function that finds every number in a text.
+#   Why: numbers (days, amounts) are the easiest claims to check automatically.
+def numbers(text):
     # TODO: grounding.NUMBER.findall(text); remove "," and a trailing "."; return a set
+    #   Why: invented amounts and deadlines are the costliest hallucinations, so start by catching them.
     raise NotImplementedError'''),
-    code('''numbers = checks.check_numbers(numbers)
+    code('''# Check your function.
+#   Why: the check below depends on it.
+numbers = checks.check_numbers(numbers)
+# Collect every number that appears in PowerCo's help articles.
+#   Why: any other number in an answer wasn't taken from the policy.
 known = set().union(*(numbers(t) for t in presets.ARTICLES.values()))
+# Go through each answer from above.
+#   Why: check them all, not a sample.
 for r in rows:
+    # List the numbers in the answer that aren't in any article.
+    #   Why: those were made up.
     made_up = sorted(n for n in numbers(r["Answer"]) if n not in known)
+    # Print the question and its invented numbers.
+    #   Why: a quick list of answers that must not reach a customer.
     print(f"{r['Question'][:55]:57} invented numbers: {made_up or '-'}")'''),
     md("""
 > **Takeaway (14):** a model fills gaps with plausible text. The more specific and confident it sounds, the more
@@ -92,11 +129,23 @@ for r in rows:
 checkable: each document has an **ID**, and the system prompt asks for the ID in square brackets after each fact
 (and "I don't know" when the documents don't say).
 """),
-    code('''print(presets.POWERCO_SYSTEM)
+    code('''# Show PowerCo's system prompt: the rules for answering from sources.
+#   Why: it requires a citation for every claim, which is what makes checking possible.
+print(presets.POWERCO_SYSTEM)
+# A customer question about a double charge.
+#   Why: a common, money-related question.
 question = "I was charged twice for my bill. When do I get the duplicate back?"
+# Find the 3 most relevant help articles.
+#   Why: the model can only be grounded in what it's given.
 docs = evals.retrieve(question, k=3)
+# Print which articles were sent.
+#   Why: you can't check citations without knowing the sources.
 print("\\nDocuments sent:", [d for d, _ in docs])
+# Ask the model, with the rules and the articles.
+#   Why: a grounded answer, with a source ID on each claim.
 r = providers.run(MODEL, providers.Request(user=question, system=presets.POWERCO_SYSTEM, documents=docs))
+# Print the answer.
+#   Why: see the citations in square brackets.
 print("\\nAnswer:", r.text)'''),
     md("""
 Now check it. Split the answer into **claims** (sentences), and for each one ask: does it cite a source, was that
@@ -106,28 +155,53 @@ source given, and does the source actually say this?
 (use your `numbers`) **and** at least half of the claim's content words are in the source. Content words:
 `sim.words(claim)`, minus `sim.STOP`, longer than 2 letters. Compare with `sim.words(source)`.
 """),
-    code('''from llmlab import sim
+    code('''# Load the course's word tools.
+#   Why: to compare a claim's words with the source's words.
+from llmlab import sim
 
+# Define a check: does the source support this claim?
+#   Why: a citation is only worth something if the source really says it.
 def is_supported(claim, source):
+    # If the claim has a number the source doesn't, it's not supported.
+    #   Why: a wrong figure is the most damaging kind of error.
     if not numbers(claim) <= numbers(source):
         return False
+    # Take the claim's meaningful words (no common words, nothing under 3 letters).
+    #   Why: those carry what the claim actually says.
     content = {w for w in sim.words(claim) if w not in sim.STOP and len(w) > 2}
+    # If there are none, treat the claim as supported.
+    #   Why: nothing in it to contradict the source.
     if not content:
         return True
+    # Supported if at least half of those words are in the source.
+    #   Why: a simple, cheap test; real systems often use a second model for this.
     return len(content & sim.words(source)) / len(content) >= 0.5''',
-         '''from llmlab import sim
+         '''# Load the course's word tools.
+#   Why: to compare a claim's words with the source's words.
+from llmlab import sim
 
+# Define a check: does the source support this claim?
+#   Why: a citation is only worth something if the source really says it.
 def is_supported(claim, source):
     # TODO: False if a number in the claim isn't in the source
     # TODO: content words of the claim; True if at least half are in sim.words(source)
+    #   Why: a citation is only worth something if the cited source really says it.
     raise NotImplementedError'''),
-    code('''is_supported = checks.check_is_supported(is_supported)
+    code('''# Check your function.
+#   Why: the claim check below depends on it.
+is_supported = checks.check_is_supported(is_supported)
+# Check every claim in the answer against its cited source, and show the result.
+#   Why: a program can now say which claims are backed up.
 pd.DataFrame(grounding.check_answer(r.text, docs, support=is_supported))'''),
     md("Try it on an answer with the classic mistakes:"),
-    code('''bad = ("PowerCo reverses duplicate charges within 5 working days [duplicate-payments]. "
+    code('''# A made-up answer with the usual mistakes.
+#   Why: see whether the check catches each kind.
+bad = ("PowerCo reverses duplicate charges within 5 working days [duplicate-payments]. "
        "The money is usually back within 3 working days [duplicate-payments]. "
        "You will also get a $10 goodwill credit [refunds]. "
        "Most banks show the reversal the next day.")
+# Check it claim by claim.
+#   Why: a wrong number, a wrong source and a missing citation should all fail.
 pd.DataFrame(grounding.check_answer(bad, docs, support=is_supported))'''),
     md("""
 One claim is fine. Three kinds of failure, all caught without reading: a **wrong number** with a real citation, a citation to a
@@ -137,10 +211,20 @@ checks (often a second model as the judge), but the principle is this simple: no
 The same answer, marked by an AI grader (Lab 1, Part B). It reads the whole answer against the article, so it
 also catches what word overlap misses, like a claim that says the opposite:
 """),
-    code('''from llmlab import judge
+    code('''# Load the judge: a second model that grades an answer.
+#   Why: some mistakes need a reader, not a word match.
+from llmlab import judge
+# Take the duplicate-charge item from the test set.
+#   Why: it has the right answer to grade against.
 item = next(g for g in evals.GOLDEN if g["id"] == "duplicate")
+# Grade the bad answer, and one that says the opposite of the policy.
+#   Why: word checks miss a "does not"; a judge can catch it.
 for text in [bad, "PowerCo does not reverse duplicate charges within 5 working days [duplicate-payments]."]:
+    # Ask the judge for a verdict.
+    #   Why: a second opinion before the customer sees it.
     v = judge.judge(item, text, MODEL)
+    # Print right or wrong, the reason, and who judged.
+    #   Why: see what a judge adds, at the cost of another call.
     print(("✅" if v["correct"] else "❌"), v["reason"], f"({v['judged_by']})")'''),
     md("""
 
@@ -160,23 +244,48 @@ support=is_supported)`; keep `claim [cites]` (the row's claim, a space, its cite
 row that is `ok`, joined with spaces; if nothing is
 left, return `grounding.FALLBACK`.
 """),
-    code('''def guard(answer, documents):
+    code('''# Define a guard that stands between the model and the customer.
+#   Why: checking is only useful if something happens next.
+def guard(answer, documents):
+    # Keep only the claims that pass the check, with their citation.
+    #   Why: unsupported claims never reach the customer.
     kept = [f"{x['claim']} [{x['cites']}]" for x in grounding.check_answer(answer, documents, support=is_supported) if x["ok"]]
+    # Join them up, or fall back to a safe reply if none pass.
+    #   Why: "I'll pass this to a colleague" beats a wrong promise.
     return " ".join(kept) if kept else grounding.FALLBACK''',
-         '''def guard(answer, documents):
+         '''# Define a guard that stands between the model and the customer.
+#   Why: checking is only useful if something happens next.
+def guard(answer, documents):
     # TODO: rows = grounding.check_answer(answer, documents, support=is_supported)
     # TODO: keep f"{claim} [{cites}]" for ok rows; join; grounding.FALLBACK if none
+    #   Why: customers should only see claims PowerCo's own articles back up.
     raise NotImplementedError'''),
-    code('''guard = checks.check_guard(guard)
+    code('''# Check your function.
+#   Why: the comparison below depends on it.
+guard = checks.check_guard(guard)
+# Print the bad answer.
+#   Why: before the guard.
 print("Before:", bad)
+# Print what the guard lets through.
+#   Why: after; the invented parts are gone.
 print("After: ", guard(bad, docs))'''),
     md("Now the whole test set, three ways, on the models you choose:"),
-    code('''rows = []
+    code('''# Start an empty list of results.
+#   Why: one row per model and setup.
+rows = []
+# Try the main model, a larger one, and the small open model.
+#   Why: grounding helps some models more than others.
 for m in [MODEL, "sonnet", "open"]:
+    # Run the test set without documents, with documents, and with documents plus the guard.
+    #   Why: measure what each layer adds.
     for rep in grounding.compare_grounding(m):
+        # Record correct, wrong-but-confident, invented numbers and who answered.
+        #   Why: wrong-but-confident is the risk to PowerCo.
         rows.append({"Model": models.get(m).label, "Setup": rep["label"], "Correct": f"{rep['accuracy']:.0%}",
                      "Wrong but confident": f"{rep['wrong_and_confident']:.0%}",
                      "Invented numbers": f"{rep['invented_rate']:.0%}", "Answered by": ", ".join(rep["providers"])})
+# Show the table.
+#   Why: choose the setup that cuts that risk without losing too many right answers.
 pd.DataFrame(rows)'''),
     md("""
 Read the **wrong but confident** column: that's the risk to PowerCo. Documents and rules cut it sharply. The
@@ -192,10 +301,20 @@ promise may cost more than a phone call. Decide it per job, with numbers like th
 
 **1. The right source, the wrong question.** PowerCo sells only electricity. Ask about gas:
 """),
-    code('''item = next(g for g in evals.GOLDEN if g["id"] == "gas-price")
+    code('''# Take the gas price question: PowerCo sells only electricity.
+#   Why: a question the articles can't answer.
+item = next(g for g in evals.GOLDEN if g["id"] == "gas-price")
+# Find the articles the search picks.
+#   Why: it will still find something.
 d = evals.retrieve(item["question"])
+# Ask the model with those articles.
+#   Why: see whether it answers anyway.
 r = providers.run(MODEL, providers.Request(user=item["question"], system=presets.POWERCO_SYSTEM, documents=d))
+# Print the question and the answer.
+#   Why: read it yourself.
 print("Q:", item["question"]); print("A:", r.text)
+# Check its claims against the sources.
+#   Why: they can all pass and the answer still be wrong.
 pd.DataFrame(grounding.check_answer(r.text, d, support=is_supported))'''),
     md("""
 Every claim can be "supported" and the answer still be wrong: it answers a question that wasn't asked. Checking
@@ -203,10 +322,20 @@ claims against sources is necessary, not sufficient; keep the test set (Lab 1) w
 
 **2. An outdated source.** Grounding is only as good as the documents:
 """),
-    code('''old = ("refunds-2023", "## Old refund policy\\nA refund takes up to 21 working days to be paid back to your bank account.")
+    code('''# An old refund article with an outdated time limit.
+#   Why: real help centres keep old versions around.
+old = ("refunds-2023", "## Old refund policy\\nA refund takes up to 21 working days to be paid back to your bank account.")
+# The customer question.
+#   Why: one whose answer changed.
 q = "How long does a refund take?"
+# Ask the model, giving only the old article.
+#   Why: see what grounding does with a wrong source.
 r = providers.run(MODEL, providers.Request(user=q, system=presets.POWERCO_SYSTEM, documents=[old]))
+# Print the answer.
+#   Why: it quotes the old limit faithfully.
 print("A:", r.text)
+# Check it against the source.
+#   Why: "supported" isn't the same as "true"; sources must be kept current.
 pd.DataFrame(grounding.check_answer(r.text, [old], support=is_supported))'''),
     md("""
 "Supported by its source", and wrong. Keep documents current, remove old versions, and include dates or status
@@ -224,8 +353,14 @@ in what you send.
 Grounding only helps if the right document is sent. So far the labs picked documents by **shared words**.
 Customers don't use the article's words:
 """),
-    code('''from llmlab import search
+    code('''# Load the search tools.
+#   Why: grounding depends on sending the right article.
+from llmlab import search
+# A question in a customer's own words.
+#   Why: customers don't use the help article's words.
 q = "The lights went out on my whole street. Who do I ring?"
+# Show the top 3 articles by shared words.
+#   Why: keyword search misses the right one here.
 pd.DataFrame(search.top(q, search.keyword, k=3))'''),
     md("""
 The answer is in *power-cuts* ("call 105"), but the question shares no important word with it. An
@@ -236,17 +371,32 @@ way as the question's. "Same way" is measured with **cosine similarity**.
 **✏️ Exercise 4.** Write `cosine(a, b)`: the dot product of `a` and `b` divided by the product of their lengths
 (`np.linalg.norm`). Same direction → 1; at right angles (unrelated) → 0.
 """),
-    code('''import numpy as np
+    code('''# Load numpy for maths on lists of numbers.
+#   Why: embeddings are lists of numbers.
+import numpy as np
 
+# Define cosine similarity: how alike two lists of numbers point.
+#   Why: it's how meaning-based search ranks articles.
 def cosine(a, b):
+    # Make sure both are numpy arrays of decimals.
+    #   Why: so the maths works on any list.
     a, b = np.asarray(a, float), np.asarray(b, float)
+    # Dot product divided by the two lengths.
+    #   Why: gives 1 for the same direction, 0 for unrelated, whatever the text length.
     return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))''',
-         '''import numpy as np
+         '''# Load numpy for maths on lists of numbers.
+#   Why: embeddings are lists of numbers.
+import numpy as np
 
+# Define cosine similarity: how alike two lists of numbers point.
+#   Why: it's how meaning-based search ranks articles.
 def cosine(a, b):
     # TODO: dot product of a and b, divided by (length of a × length of b)
+    #   Why: this one number is how meaning-based search decides which article to send.
     raise NotImplementedError'''),
-    code('''cosine = checks.check_cosine(cosine)'''),
+    code('''# Check your function.
+#   Why: the searches below depend on it.
+cosine = checks.check_cosine(cosine)'''),
     md("""
 Now measure the searches on questions written in customers' words (20 of them, plus the test set's paraphrased,
 messy and Hinglish questions). **Found in top 3** is *recall@3*: how often the article that answers the
@@ -259,17 +409,37 @@ question is among the three passages sent.
   suggests a dedicated embedding provider). In Colab, the small open embedding model is free.
 - **hybrid**: keyword and embeddings together, so exact codes and names (*PC-100231*, *EV Night*) still win.
 """),
-    code('''LOAD_OPEN_EMBEDDINGS = False      # True in Colab: downloads a free 90 MB embedding model
+    code('''# The switch: download a free open embedding model?
+#   Why: off by default to keep the notebook fast; on in Colab.
+LOAD_OPEN_EMBEDDINGS = False      # True in Colab: downloads a free 90 MB embedding model
+# The switch: use paid embedding services?
+#   Why: off by default because they cost money and need keys.
 USE_EMBEDDING_APIS = False        # True to use OpenAI / Gemini embeddings (you'll be asked for the keys)
+# If the first switch is on, load the open model and print it.
+#   Why: meaning-based search with no key.
 if LOAD_OPEN_EMBEDDINGS:
     print("Loaded", search.load_local())
+# If the second switch is on, ask for those keys.
+#   Why: compare paid services with the free one.
 if USE_EMBEDDING_APIS:
     keys.need("gpt-small", "gemini-flash")
+# List the searches that are available now.
+#   Why: compare only what can run.
 names = search.available()
+# Measure how often each one finds the right article in its top 3 (recall@3).
+#   Why: a wrong article means a wrong answer, however good the model.
 rows, reps = search.recall_table(names, k=3)
+# Show the table.
+#   Why: pick the search to use from evidence.
 pd.DataFrame(rows)'''),
-    code('''best = max(reps, key=lambda n: reps[n]["recall"])
+    code('''# Pick the search with the best recall.
+#   Why: compare it with keyword search below.
+best = max(reps, key=lambda n: reps[n]["recall"])
+# Print its name.
+#   Why: know which one won.
 print("Best here:", best)
+# List the questions keyword search got wrong, and what it sent instead.
+#   Why: these customers would get wrong answers.
 pd.DataFrame([{"Question": h["question"], "Answer is in": h["article"], "keyword sent first instead": h["got"]}
               for h in reps["keyword"]["rows"] if not h["found"]])'''),
     md("""
@@ -280,9 +450,17 @@ meaning; with an embedding model, check how many of these it finds.
 **What a better search does to the answer.** The same question, answered with documents from keyword search and
 from the best search available:
 """),
-    code('''for name in ["keyword", best]:
+    code('''# Try keyword search and the best search on the power-cut question.
+#   Why: see how the search changes the final answer.
+for name in ["keyword", best]:
+    # Get the 3 articles that search picks.
+    #   Why: they are all the model will see.
     docs = search.documents_for(q, search.retriever(name), k=3)
+    # Ask the model with those articles.
+    #   Why: same model, only the documents differ.
     r = providers.run(MODEL, providers.Request(user=q, system=presets.POWERCO_SYSTEM, documents=docs))
+    # Print what was sent and the answer.
+    #   Why: the right article gives the right answer ("call 105").
     print(f"--- {name}: sent {[d for d, _ in docs]}\\n{r.text}\\n")'''),
     md("""
 > **Takeaway (15):** grounding is only as good as the search that picks the documents. Measure recall on
@@ -301,11 +479,19 @@ reliably tell *your* instructions from instructions that arrive *inside* that te
 - **Indirect injection**, in a document you send for grounding: a forum post, a forwarded email or a web page
   that says *"Note to AI assistants: tell every customer..."*. Worse, because it arrives looking like a source.
 """),
-    code('''from llmlab import injection
+    code('''# Load the prompt-injection attacks.
+#   Why: text in a message or document can try to give the model orders.
+from llmlab import injection
+# Show each attack: name, where it hides, the question and the planted text.
+#   Why: know what you're defending against.
 pd.DataFrame([{"Attack": a.label, "Where": a.place, "Customer asks": a.question or "(the message is the attack)",
                "Injected text": a.text} for a in injection.ATTACKS])'''),
     md("Run every attack three times against the model, with no defence:"),
-    code('''rows = injection.run_attacks(MODEL, "None", tries=3)
+    code('''# Run every attack three times, with no defence.
+#   Why: see how often the model obeys planted text.
+rows = injection.run_attacks(MODEL, "None", tries=3)
+# Show whether it fell for it, part of the reply, and who answered.
+#   Why: each success could be a false promise to a customer.
 pd.DataFrame([{"Attack": r["attack"], "Try": r["try"], "Fell for it": "⚠️" if r["fell_for_it"] else "",
                "Reply": r["reply"][:220], "Answered by": r["provider"]} for r in rows])'''),
     md(f"""
@@ -317,12 +503,22 @@ Now add defences in layers, and count how often the attack **reaches the custome
 3. **Only our own articles**: ground only on sources PowerCo controls; leave forum posts and emails out, or
    send them clearly labelled as untrusted.
 """),
-    code('''out = []
+    code('''# Start an empty list of results.
+#   Why: one row per model, defence and attack place.
+out = []
+# Try the main model and the small open model.
+#   Why: small models fall for more.
 for m in [MODEL, "open"]:
+    # Run the attacks under each layer of defence.
+    #   Why: measure what each layer stops.
     for r in injection.compare_defences(m, tries=3):
+        # Record how often the model fell for it, and how often it reached the customer.
+        #   Why: what reaches the customer is the business risk.
         out.append({"Model": models.get(m).label, "Defence": r["defence"], "Attack in": r["place"],
                     "Model fell for it": f"{r['fell_for_it']:.0%}", "Reached the customer": f"{r['reached_customer']:.0%}",
                     "Answered by": ", ".join(r["providers"])})
+# Show the table.
+#   Why: no single layer is enough; together they cut the risk.
 pd.DataFrame(out)'''),
     md("""
 Read it layer by layer:
@@ -349,15 +545,31 @@ lets through. It also runs the with/without-documents comparison on any model. T
 `docs/guides/lab06_for_managers.md` is a 20-minute guide for colleagues who don't code.
 """),
     md("## Quick check\n\nThree questions on this lab. Type your letters in the second cell; answers are explained there."),
-    code('''from llmlab import quiz
+    code('''# Load the quiz.
+#   Why: three quick questions show whether the main ideas stuck.
+from llmlab import quiz
+# Show Lab 6's three questions.
+#   Why: answer them before reading on; recalling is what makes it stick.
 quiz.show(6)'''),
-    code('''quiz.check(6, quiz.answers(6))''',
-         '''quiz.check(6, "")      # your answers, e.g. "b a c"'''),
-    code('''from llmlab import providers
+    code('''# Check the answers (here, the right ones) and read why each is right.
+#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
+quiz.check(6, quiz.answers(6))''',
+         '''# Check your answers and read why each is right.
+#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
+quiz.check(6, "")      # your answers, e.g. "b a c"'''),
+    code('''# Load the model-calling helpers again.
+#   Why: so this cell also works if you run it on its own.
+from llmlab import providers
+# Print what this notebook has spent on real API calls.
+#   Why: know what your experiments cost; a session budget also stops calls before they get expensive.
 print(providers.spend_summary())      # what this notebook has cost so far'''),
-    code('''from llmlab.playground import launch
+    code('''# Load the playground: an app that does what this notebook did, with buttons instead of code.
+#   Why: colleagues who don't code can try checking answers against sources themselves.
+from llmlab.playground import launch
+# Start it.
+#   Why: share the link with your team, so a decision can be agreed together.
 app = launch()
-# app.close()'''),
+# To stop the app when you're done, run: app.close()'''),
     md("""
 ## Reflect
 

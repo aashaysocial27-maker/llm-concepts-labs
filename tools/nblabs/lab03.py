@@ -44,19 +44,37 @@ Claude's tokenizer isn't public: Claude tells you *how many* tokens, never *whic
 tokenizer of a small **open model** (Qwen2.5, downloaded in Colab). With no network, you get the *PowerCo tiny BPE*:
 a real tokenizer of the same kind, trained in a second on PowerCo's help articles.
 """),
-    code('''from llmlab import models, tokens
+    code('''# Load the model cards and the token tools.
+#   Why: tokens are what every model counts and charges for, so we start there.
+from llmlab import models, tokens
 
+# Load the small open model's tokenizer: the part that cuts text into tokens.
+#   Why: seeing the real pieces explains why some messages cost more than others.
 tok = tokens.open_tokenizer()
+# Print what it is.
+#   Why: different models cut text differently, so always know which tokenizer gave a count.
 print(tok)
+# Show Asha's message cut into tokens, one box per token.
+#   Why: you pay per token, not per word; this is what the bill is counting.
 tokens.show("Hi, I was charged twice for my PowerCo bill on 2 Dec, two payments of ₹1,200.", tok)'''),
     md("""
 Each box is one token; `·` is a space (most tokens *start* with one). Now try very different text. Watch the
 **tokens per word**: it is what you pay for.
 """),
-    code('''for name, text in tokens.SAMPLES.items():
+    code('''# Go through the sample texts: English, Hindi, emoji, IDs and more.
+#   Why: PowerCo's customers write in all of these, and each costs differently.
+for name, text in tokens.SAMPLES.items():
+    # Count its tokens.
+    #   Why: the token count is the cost.
     n = tok.count(text)
+    # Print tokens, words and tokens per word.
+    #   Why: tokens per word is the price of a language; higher means every reply in it costs more.
     print(f"{name:28} {n:4} tokens  {len(text.split()):3} words  {n / len(text.split()):.1f} tokens per word")'''),
-    code('''tokens.show(tokens.SAMPLES["Hindi"], tok)
+    code('''# Show the Hindi sample cut into tokens.
+#   Why: see why Hindi text costs several times more than the same message in English.
+tokens.show(tokens.SAMPLES["Hindi"], tok)
+# Show the emoji and slang sample cut into tokens.
+#   Why: emoji and slang break into many small pieces, which adds cost and can confuse the model.
 tokens.show(tokens.SAMPLES["Emoji and slang"], tok)'''),
     md("""
 `▒` means *part of one character*: tokenizers like this one work on bytes, and ₹, Hindi letters and emoji take
@@ -68,23 +86,48 @@ small pieces. **Same meaning, more tokens, higher price.**
 Tokenizers are *trained* with **BPE** (byte-pair encoding): start from single bytes, and keep merging the most
 frequent neighbouring pair into a new token until the vocabulary is full. Train two on PowerCo's articles:
 """),
-    code('''small = tokens.train_bpe(vocab_size=300)
+    code('''# Train a tiny tokenizer with a vocabulary of 300 pieces.
+#   Why: building one yourself shows where tokens come from.
+small = tokens.train_bpe(vocab_size=300)
+# Train another with 3,000 pieces.
+#   Why: compare: a bigger vocabulary means fewer tokens for the same text.
 big = tokens.train_bpe(vocab_size=3000)
+# Show the same sentence with each.
+#   Why: fewer tokens means lower cost and more room in the window, at the price of a bigger model.
 for t in (small, big):
+    # Cut PowerCo's refund sentence into tokens.
+    #   Why: same text, two tokenizers, so the difference is the vocabulary alone.
     tokens.show("PowerCo reverses duplicate charges within 5 working days.", t)'''),
     md("""
 **✏️ Exercise 1.** Write `tokens_per_word(tok, texts)`: total tokens over all the texts divided by total words
 (`len(text.split())`). Then compare the two vocabularies on PowerCo's support tickets.
 """),
-    code('''def tokens_per_word(tok, texts) -> float:
+    code('''# Define tokens per word for a set of texts.
+#   Why: one number to compare tokenizers or languages on cost.
+def tokens_per_word(tok, texts) -> float:
+    # Count all the tokens in all the texts.
+    #   Why: the numerator: what you'd pay for.
     total_tokens = sum(tok.count(t) for t in texts)
+    # Count all the words.
+    #   Why: the denominator: what a person would count.
     total_words = sum(len(t.split()) for t in texts)
+    # Divide one by the other.
+    #   Why: higher means each customer message costs more to read and answer.
     return total_tokens / total_words''',
-         '''def tokens_per_word(tok, texts) -> float:
+         '''# Define tokens per word for a set of texts.
+#   Why: one number to compare tokenizers or languages on cost.
+def tokens_per_word(tok, texts) -> float:
     # TODO: total tokens over all texts (tok.count(text)) divided by total words (len(text.split()))
+    #   Why: this is how you check what a language, or a change of tokenizer, does to the bill.
     raise NotImplementedError'''),
-    code('''from llmlab import checks
+    code('''# Load the course's checks.
+#   Why: they test your function before you rely on it.
+from llmlab import checks
+# Take PowerCo's short customer messages.
+#   Why: real support tickets, not textbook sentences, decide the cost.
 tickets = [t for t in tokens.corpus() if len(t) < 200]       # short customer messages
+# Check your function, and compare the two vocabularies on those tickets.
+#   Why: shows how much the vocabulary size changes the cost of real traffic.
 tokens_per_word = checks.check_tokens_per_word(tokens_per_word, small, big, tickets)'''),
     md("""
 A bigger vocabulary gives fewer tokens for the same text, but every token needs its own row of numbers inside the
@@ -106,14 +149,29 @@ The rule of thumb: **about 4 characters per token in English**. It is free and i
 **✏️ Exercise 2.** Write `estimate_error(text, tok)`: `(estimate - real) / real`, where the estimate is
 `tokens.estimate(text)` and `real` is `tok.count(text)`. Negative means the estimate is too low.
 """),
-    code('''def estimate_error(text, tok) -> float:
+    code('''# Define the error of the 4-characters-per-token rule for a text.
+#   Why: budgets are often built on that rule; you need to know when it's wrong.
+def estimate_error(text, tok) -> float:
+    # Count the real tokens.
+    #   Why: the true number to compare against.
     real = tok.count(text)
+    # Return how far off the estimate is, as a share of the real count.
+    #   Why: minus 50% means the budget only covers half the real cost.
     return (tokens.estimate(text) - real) / real''',
-         '''def estimate_error(text, tok) -> float:
+         '''# Define the error of the 4-characters-per-token rule for a text.
+#   Why: budgets are often built on that rule; you need to know when it's wrong.
+def estimate_error(text, tok) -> float:
     # TODO: (tokens.estimate(text) - tok.count(text)) / tok.count(text)
+    #   Why: an estimate that's too low makes a budget overspend; this measures by how much.
     raise NotImplementedError'''),
-    code('''estimate_error = checks.check_estimate_error(estimate_error, tok)
+    code('''# Check your function.
+#   Why: a wrong error figure would hide exactly the risk you're measuring.
+estimate_error = checks.check_estimate_error(estimate_error, tok)
+# Go through the sample texts.
+#   Why: the rule works for some kinds of text and fails for others.
 for name, text in tokens.SAMPLES.items():
+    # Print the real count, the estimate and the error.
+    #   Why: shows where a budget built on the rule would break: other scripts, emoji, IDs.
     print(f"{name:28} real {tok.count(text):4}  estimate {tokens.estimate(text):4}  error {estimate_error(text, tok):+.0%}")'''),
     md("""
 The rule works for plain English and fails badly for other scripts, emoji, IDs and code: the estimate is far too
@@ -124,23 +182,51 @@ separately, with ratios measured on your own text.
 (`c.isascii()`) divided by `chars_per_token`, plus other characters times `tokens_per_other_char`, rounded up.
 The next cell measures both ratios with your tokenizer.
 """),
-    code('''import math
+    code('''# Load maths helpers.
+#   Why: we need to round the estimate up.
+import math
 
+# Define a better estimate: English characters and other characters counted separately, each with its own ratio.
+#   Why: one rule for all text underestimates Hindi and emoji badly; two measured ratios fix most of it.
 def better_estimate(text, chars_per_token=4.0, tokens_per_other_char=1.0) -> int:
+    # Count the plain English (ASCII) characters.
+    #   Why: about four of these make one token.
     ascii_chars = sum(c.isascii() for c in text)
+    # Count the rest: Hindi letters, ₹, emoji.
+    #   Why: these can take a whole token or more each.
     other = len(text) - ascii_chars
+    # Combine both with their ratios and round up.
+    #   Why: rounding up keeps the budget on the safe side.
     return math.ceil(ascii_chars / chars_per_token + other * tokens_per_other_char)''',
-         '''import math
+         '''# Load maths helpers.
+#   Why: we need to round the estimate up.
+import math
 
+# Define a better estimate: English characters and other characters counted separately, each with its own ratio.
+#   Why: one rule for all text underestimates Hindi and emoji badly; two measured ratios fix most of it.
 def better_estimate(text, chars_per_token=4.0, tokens_per_other_char=1.0) -> int:
     # TODO: count ASCII characters (c.isascii()) and the others; combine them with the two ratios; round up
+    #   Why: separate ratios for English and other characters keep the budget right for PowerCo's Hindi-speaking
+    #   customers too.
     raise NotImplementedError'''),
-    code('''english = [t for t in tokens.corpus() if t.isascii()]
+    code('''# Take the English-only messages.
+#   Why: to measure the English ratio on real text, not guess it.
+english = [t for t in tokens.corpus() if t.isascii()]
+# Measure characters per token on them.
+#   Why: measured from your own traffic beats a rule of thumb.
 chars_per_token = checks.ref_calibrate(tok, english)                       # measured, not guessed
+# Take the Hindi sample.
+#   Why: to measure the ratio for non-English characters.
 hindi = tokens.SAMPLES["Hindi"]
+# Measure tokens per Hindi character.
+#   Why: a separate measured ratio for the other scripts.
 tokens_per_other_char = tok.count(hindi) / sum(not c.isascii() for c in hindi)
+# Print both measured ratios.
+#   Why: these numbers go into the cost forecast.
 print(f"Measured: {chars_per_token:.2f} English characters per token, "
       f"{tokens_per_other_char:.2f} tokens per non-English character")
+# Check your estimator with the measured ratios.
+#   Why: confirms it stays close across languages before a budget depends on it.
 better_estimate = checks.check_better_estimate(better_estimate, tok, chars_per_token, tokens_per_other_char)'''),
     md("""
 ### The models' own counts
@@ -154,19 +240,39 @@ tokenizer, for example, counts about 30% more tokens than Claude Haiku 4.5's).
 
 The next cell asks for any key you don't have yet (hidden input; press Enter to skip that company).
 """),
-    code('''from llmlab import keys
+    code('''# Load the key helper.
+#   Why: exact counts come from each company's own service, which needs a key.
+from llmlab import keys
+# The models to compare, from four companies.
+#   Why: the same text costs a different number of tokens on each.
 compare_models = ["haiku", "opus", "gpt-small", "gemini-flash", "grok-fast"]
+# Make sure there's a key for each, or skip the ones without.
+#   Why: exact counts need the provider; without a key you still see the estimate.
 keys.need(*compare_models)
 
+# Take Asha's question in English.
+#   Why: one real message, counted everywhere.
 asha = tokens.SAMPLES["Asha's question (English)"]
+# Go through each model.
+#   Why: compare token counts across vendors.
 for m in compare_models:
+    # Ask the model's own tokenizer for the exact count.
+    #   Why: billing uses the exact count, not an estimate.
     exact = tokens.exact_count(asha, m)
+    # Print the exact count and the 4-characters estimate side by side.
+    #   Why: shows how far the estimate is from what you'll be billed.
     print(f"{models.get(m).label:34} exact: {exact if exact else 'no key / not available':>24}   "
           f"4-characters estimate: {tokens.estimate(asha)}")'''),
-    code('''gpt_tok = tokens.openai_tokenizer()      # a closed model's real pieces (needs a one-time download)
+    code('''# Load OpenAI's tokenizer, if it can be downloaded here.
+#   Why: see how a closed model cuts the same Hindi text.
+gpt_tok = tokens.openai_tokenizer()      # a closed model's real pieces (needs a one-time download)
+# If it loaded, show the Hindi sample cut into its tokens.
+#   Why: different tokenizers price the same language very differently.
 if gpt_tok:
     tokens.show(tokens.SAMPLES["Hindi"], gpt_tok)
 else:
+    # Otherwise, say why it isn't shown.
+    #   Why: a missing download shouldn't stop the notebook.
     print("OpenAI's tokenizer couldn't be downloaded here; in Colab it can.")'''),
     md("> **Takeaway (13):** estimate to plan, measure to decide. The 4-characters rule is English-only."),
     # ---------------------------------------------------------------- C
@@ -178,21 +284,46 @@ else:
 The **context window** is the most tokens one request can hold: the prompt *and* the answer. Claude Opus 5.5 holds
 1,000,000; the small open model 32,768. A request that doesn't fit is refused, or (in some tools) silently cut.
 """),
-    code('''from llmlab import models
+    code('''# Load the model cards.
+#   Why: each card lists the window size and the longest answer.
+from llmlab import models
+# Look at three models: small, large and the open one.
+#   Why: their windows differ a lot.
 for key in ["haiku", "opus", "open"]:
+    # Get the model's card.
+    #   Why: the card holds the limits.
     m = models.get(key)
+    # Print the context window and the longest answer it allows.
+    #   Why: a request that doesn't fit is refused or cut, so these are hard limits.
     print(f"{m.label:45} window {m.context_window:>9,}   longest answer {m.max_output:>7,}")'''),
     md("**✏️ Exercise 4.** Write `fits(model_key, prompt_tokens, max_output)`: `True` if the prompt and the longest "
        "answer you allow both fit in the model's window."),
-    code('''def fits(model_key, prompt_tokens, max_output) -> bool:
+    code('''# Define a check: do the prompt and the longest answer fit in the model's window?
+#   Why: catch requests that would fail before you send them and pay.
+def fits(model_key, prompt_tokens, max_output) -> bool:
+    # Add the two and compare with the window.
+    #   Why: the window must hold both what the model reads and what it writes.
     return prompt_tokens + max_output <= models.get(model_key).context_window''',
-         '''def fits(model_key, prompt_tokens, max_output) -> bool:
+         '''# Define a check: do the prompt and the longest answer fit in the model's window?
+#   Why: catch requests that would fail before you send them and pay.
+def fits(model_key, prompt_tokens, max_output) -> bool:
     # TODO: use models.get(model_key).context_window
+    #   Why: a request that doesn't fit fails, or loses text without warning, so check before sending.
     raise NotImplementedError'''),
-    code('''fits = checks.check_fits(fits)
+    code('''# Check your function.
+#   Why: it will guard real requests, so it must be right.
+fits = checks.check_fits(fits)
+# Build a very long manual: the whole help centre, repeated 40 times.
+#   Why: simulates stuffing a huge document into one prompt.
 manual = "\\n\\n".join(t for t in tokens.corpus()) * 40        # the whole help centre, 40 times: a long manual
+# Count its tokens.
+#   Why: the size decides which models can take it.
 n = tok.count(manual)
+# Check it against the small window and the big one.
+#   Why: shows which models could take the whole manual in one request.
 for key in ["haiku", "open"]:
+    # Print whether it fits.
+    #   Why: if it doesn't fit, you need retrieval (the RAG track) or a bigger window.
     print(f"{key:6} {n:,} prompt tokens + 1,000 answer: fits = {fits(key, n, 1_000)}")'''),
     md("""
 A long chat grows with every turn. When it no longer fits, a common fix is to keep the system prompt and drop the
@@ -202,20 +333,45 @@ oldest turns.
 then add the newest messages, going backwards, while the total `count(...)` stays within `budget`. Return them in
 the original order.
 """),
-    code('''def trim_history(messages, budget, count):
+    code('''# Define trimming: keep the system prompt, then as many of the newest messages as fit the budget.
+#   Why: long chats outgrow the window; trimming keeps them going within cost.
+def trim_history(messages, budget, count):
+    # Keep the first message (the system prompt) and count its tokens.
+    #   Why: the instructions must never be dropped.
     first, kept, used = messages[0], [], count(messages[0])
+    # Walk backwards from the newest message.
+    #   Why: the latest turns matter most to the current question.
     for m in reversed(messages[1:]):
+        # Stop when the next message wouldn't fit.
+        #   Why: never go over the budget.
         if used + count(m) > budget:
             break
+        # Keep this message.
+        #   Why: it fits, so the model can still see it.
         kept.append(m)
+        # Add its tokens to the total used.
+        #   Why: track what's left of the budget.
         used += count(m)
+    # Return the system prompt plus the kept messages, back in time order.
+    #   Why: the model needs the conversation in the right order.
     return [first] + kept[::-1]''',
-         '''def trim_history(messages, budget, count):
+         '''# Define trimming: keep the system prompt, then as many of the newest messages as fit the budget.
+#   Why: long chats outgrow the window; trimming keeps them going within cost.
+def trim_history(messages, budget, count):
     # TODO: keep messages[0]; walk backwards from the newest message while it fits; return in order
+    #   Why: this keeps long chats within the window and the budget without losing the instructions.
     raise NotImplementedError'''),
-    code('''trim_history = checks.check_trim_history(trim_history)
+    code('''# Check your function.
+#   Why: wrong trimming could drop the system prompt, and with it the rules.
+trim_history = checks.check_trim_history(trim_history)
+# Build a long chat: a system prompt and 59 turns.
+#   Why: a conversation that's grown too long.
 chat = ["System: you are PowerCo's assistant."] + [f"Turn {i}: " + tokens.SAMPLES["A help article"] for i in range(1, 60)]
+# Trim it to 2,000 tokens.
+#   Why: a fixed budget per request keeps cost predictable.
 kept = trim_history(chat, budget=2_000, count=tok.count)
+# Print how many messages and tokens were kept, and which turns.
+#   Why: see exactly what the model would forget, like an account number from turn 1.
 print(f"{len(chat)} messages, {sum(map(tok.count, chat)):,} tokens -> kept {len(kept)}, "
       f"{sum(map(tok.count, kept)):,} tokens: the system prompt and turns {kept[1][:8]}...{kept[-1][:8]}")'''),
     md("""
@@ -235,43 +391,84 @@ You pay per **million tokens**, with separate prices for input (what the model r
 Output costs **5×** input on every Claude model here. Claude Haiku 5.5 also charges more when the prompt is over
 100,000 tokens.
 """),
-    code('''import pandas as pd
+    code('''# Load pandas for tables.
+#   Why: prices are easiest to compare in a table.
+import pandas as pd
+# Show every model's input and output price, and its higher price for very long prompts.
+#   Why: output costs several times input, and some models charge more above a length, so both matter.
 pd.DataFrame([(m.label, m.price_in, m.price_out, m.long_prompt_price) for m in models.MODELS.values()],
              columns=["Model", "$ / M input", "$ / M output", "Over-100K price (threshold, in, out)"])'''),
     md("**✏️ Exercise 6.** Write `cost(model_key, input_tokens, output_tokens)` in dollars. Use the card's "
        "`price_in`/`price_out`, and its `long_prompt_price` when the prompt is over the threshold."),
-    code('''def cost(model_key, input_tokens, output_tokens) -> float:
+    code('''# Define the cost in dollars of one request.
+#   Why: every budget and business case starts from this sum.
+def cost(model_key, input_tokens, output_tokens) -> float:
+    # Get the model's card.
+    #   Why: the card holds the prices.
     card = models.get(model_key)
+    # Start with the normal input and output prices.
+    #   Why: most requests pay these.
     p_in, p_out = card.price_in, card.price_out
+    # If the prompt is over the long-prompt threshold, switch to the higher prices.
+    #   Why: very long prompts cost more per token on some models.
     if card.long_prompt_price and input_tokens > card.long_prompt_price[0]:
         _, p_in, p_out = card.long_prompt_price
+    # Tokens times price per million, for input and output.
+    #   Why: this is how the provider's bill is worked out.
     return (input_tokens * p_in + output_tokens * p_out) / 1_000_000''',
-         '''def cost(model_key, input_tokens, output_tokens) -> float:
+         '''# Define the cost in dollars of one request.
+#   Why: every budget and business case starts from this sum.
+def cost(model_key, input_tokens, output_tokens) -> float:
+    # Get the model's card.
+    #   Why: the card holds the prices.
     card = models.get(model_key)
     # TODO: (input_tokens * price_in + output_tokens * price_out) / 1_000_000
+    #   Why: this one sum turns token counts into the number the business plans around.
     #       and use card.long_prompt_price = (threshold, price_in, price_out) above the threshold
     raise NotImplementedError'''),
-    code('''cost = checks.check_cost(cost)'''),
+    code('''# Check your cost function on known cases.
+#   Why: a wrong price would mislead every budget built on it.
+cost = checks.check_cost(cost)'''),
     md("""
 Now price Asha's ticket the way a manager sees it. A PowerCo reply reads the system prompt, the policy article
 and her message (about 400 tokens) and writes about 120. PowerCo gets **10,000 such tickets a day**.
 """),
-    code('''prompt_in, answer_out, per_day = 400, 120, 10_000
+    code('''# A typical ticket: 400 tokens in, 120 out, 10,000 tickets a day.
+#   Why: these are PowerCo's real volumes, so the result is a real budget.
+prompt_in, answer_out, per_day = 400, 120, 10_000
+# Start an empty table.
+#   Why: one row per model.
 rows = []
+# Price it on three Claude models.
+#   Why: compare the monthly bill for small, medium and large.
 for key in ["haiku", "sonnet", "opus"]:
+    # Work out the cost of one ticket.
+    #   Why: the unit price.
     c = cost(key, prompt_in, answer_out)
+    # Add a row: per ticket, per day and per 30 days.
+    #   Why: managers decide on monthly totals, not fractions of a cent.
     rows.append((models.get(key).label, f"${c:.5f}", f"${c * per_day:,.2f}", f"${c * per_day * 30:,.0f}"))
+# Show the table.
+#   Why: the gap between models is clearest at a month's volume.
 pd.DataFrame(rows, columns=["Model", "Per ticket", "Per day", "Per 30 days"])'''),
     md("""
 **Break it.** Two common mistakes, priced:
 1. *"Just put the whole help centre in every prompt."* (no retrieval; all ~13 articles every time)
 2. *"Let it explain itself fully."* (answers of 600 tokens instead of 120)
 """),
-    code('''help_centre = sum(tok.count(t) for t in tokens.corpus())
+    code('''# Count the tokens in the whole help centre.
+#   Why: the cost of putting every article in every prompt.
+help_centre = sum(tok.count(t) for t in tokens.corpus())
+# Three set-ups: the baseline, the whole help centre in every prompt, and long answers.
+#   Why: two common mistakes, priced.
 for label, tin, tout in [("Baseline", prompt_in, answer_out),
                          ("Whole help centre in every prompt", prompt_in + help_centre, answer_out),
                          ("Long answers", prompt_in, 600)]:
+    # Work out 30 days' cost on Sonnet.
+    #   Why: a month's bill makes the mistakes visible.
     month = cost("sonnet", tin, tout) * per_day * 30
+    # Print tokens in, tokens out and the month's cost.
+    #   Why: shows which shortcut costs most, and why retrieval and short answers pay.
     print(f"{label:36} {tin:6,} in {tout:4} out   Sonnet, 30 days: ${month:,.0f}")'''),
     md("""
 Longer answers cost more than longer prompts, token for token, because output costs 5× input. And (preview of
@@ -293,15 +490,31 @@ In Colab the next cell prints a **public link**: send it to a manager or a produ
 token IDs and engineering settings.
 """),
     md("## Quick check\n\nThree questions on this lab. Type your letters in the second cell; answers are explained there."),
-    code('''from llmlab import quiz
+    code('''# Load the quiz.
+#   Why: three quick questions show whether the main ideas stuck.
+from llmlab import quiz
+# Show Lab 3's three questions.
+#   Why: answer them before reading on; recalling is what makes it stick.
 quiz.show(3)'''),
-    code('''quiz.check(3, quiz.answers(3))''',
-         '''quiz.check(3, "")      # your answers, e.g. "b a c"'''),
-    code('''from llmlab import providers
+    code('''# Check the answers (here, the right ones) and read why each is right.
+#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
+quiz.check(3, quiz.answers(3))''',
+         '''# Check your answers and read why each is right.
+#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
+quiz.check(3, "")      # your answers, e.g. "b a c"'''),
+    code('''# Load the model-calling helpers again.
+#   Why: so this cell also works if you run it on its own.
+from llmlab import providers
+# Print what this notebook has spent on real API calls.
+#   Why: know what your experiments cost; a session budget also stops calls before they get expensive.
 print(providers.spend_summary())      # what this notebook has cost so far'''),
-    code('''from llmlab.playground import launch
+    code('''# Load the playground: an app that does what this notebook did, with buttons instead of code.
+#   Why: colleagues who don't code can try tokens and prices themselves.
+from llmlab.playground import launch
+# Start it.
+#   Why: share the link with your team, so a decision can be agreed together.
 app = launch()          # in Colab: a public link; elsewhere http://127.0.0.1:7860
-# app.close()           # stops it (it also stops when the runtime ends)'''),
+# To stop the app when you're done, run: app.close() (it also stops when the runtime ends)'''),
     md("""
 **Try in the playground (5 minutes):**
 1. Pick the *Hindi* sample, then *Emoji and slang*: how far off is the 4-characters estimate?

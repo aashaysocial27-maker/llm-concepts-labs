@@ -35,7 +35,11 @@ Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a h
 """),
     md("## Setup"),
     code(SETUP),
-    code('''import numpy as np, pandas as pd
+    code('''# Load numpy for maths on arrays of numbers, and pandas for tables.
+#   Why: a model is just big arrays of numbers, and we compare options in tables.
+import numpy as np, pandas as pd
+# Load the course helpers: customisation tools, model cards, model calls, keys and checks.
+#   Why: they let you try shrinking and tuning models without a GPU farm.
 from llmlab import customise, models, providers, keys, checks'''),
     # ---------------------------------------------------------------- A
     md(f"""
@@ -48,7 +52,11 @@ fewer bits: 8, 4, even 2. The weights are rounded to a small set of levels, with
 weights to map them back. Smaller means it fits on a cheaper GPU, and often runs faster; rounding means it's
 slightly less exact.
 """),
-    code('''for name, params in [("Qwen2.5 0.5B (the open model)", 0.5e9), ("A 7B model", 7e9), ("A 70B model", 70e9)]:
+    code('''# Three model sizes: the small open model, 7 billion and 70 billion numbers.
+#   Why: the sizes PowerCo might run on its own servers.
+for name, params in [("Qwen2.5 0.5B (the open model)", 0.5e9), ("A 7B model", 7e9), ("A 70B model", 70e9)]:
+    # Print the memory each needs at 16, 8 and 4 bits per number.
+    #   Why: memory decides which GPU you rent, and so the monthly bill.
     print(f"{name:32}" + "".join(f"{b:>3}-bit: {customise.model_memory_gb(params, b):6.1f} GB   " for b in (16, 8, 4)))'''),
     md("""
 **✏️ Exercise 1.** Write `quantize(w, bits, group_size=None)` and `dequantize(q, scales, shape)`.
@@ -57,41 +65,94 @@ slightly less exact.
 - `q = clip(round(w / scale), -levels, levels)` as `np.int8`.
 - `dequantize`: `(q * scales).reshape(shape)`.
 """),
-    code('''def quantize(w, bits, group_size=None):
+    code('''# Define quantizing: store each number in fewer bits.
+#   Why: fewer bits means a smaller, cheaper server for the same model.
+def quantize(w, bits, group_size=None):
+    # The largest whole number the bits can hold on each side of zero.
+    #   Why: every weight will be rounded to one of these steps.
     levels = 2 ** (bits - 1) - 1
+    # Split the weights into groups, or keep them as one row.
+    #   Why: a scale per small group keeps more detail than one scale for everything.
     flat = w.reshape(-1, group_size) if group_size else w.reshape(1, -1)
+    # Each group's scale: its largest value divided by the number of steps.
+    #   Why: so the biggest weight lands on the top step.
     scales = np.abs(flat).max(axis=1, keepdims=True) / levels
+    # Avoid dividing by zero for a group of zeros.
+    #   Why: a crash here would stop the whole conversion.
     scales[scales == 0] = 1.0
+    # Divide by the scale, round to a step, keep within range, store as small integers.
+    #   Why: this rounding is where the saving, and the error, come from.
     q = np.clip(np.round(flat / scales), -levels, levels).astype(np.int8)
+    # Return the integers and the scales.
+    #   Why: both are needed to rebuild the weights.
     return q, scales
 
+# Define rebuilding the weights from integers and scales.
+#   Why: the model computes with the rebuilt values.
 def dequantize(q, scales, shape):
+    # Multiply back by the scale and restore the original shape.
+    #   Why: close to the original, but not exact.
     return (q.astype(np.float32) * scales).reshape(shape)''',
-         '''def quantize(w, bits, group_size=None):
+         '''# Define quantizing: store each number in fewer bits.
+#   Why: fewer bits means a smaller, cheaper server for the same model.
+def quantize(w, bits, group_size=None):
+    # The largest whole number the bits can hold on each side of zero.
+    #   Why: every weight will be rounded to one of these steps.
     levels = 2 ** (bits - 1) - 1
     # TODO: flat = w reshaped to (-1, group_size), or (1, -1) without groups
     # TODO: scales = max |value| per row / levels (keepdims=True); q = clip(round(flat / scales)) as np.int8
+    #   Why: fewer bits per number is what lets a model fit a cheaper GPU.
     raise NotImplementedError
 
+# Define rebuilding the weights from integers and scales.
+#   Why: the model computes with the rebuilt values.
 def dequantize(q, scales, shape):
     # TODO: (q * scales) reshaped to shape
+    #   Why: the model uses these rebuilt numbers, so this is where any quality loss shows.
     raise NotImplementedError'''),
-    code('''quantize, dequantize = checks.check_quantize(quantize, dequantize)
+    code('''# Check your functions.
+#   Why: the measurements below depend on them.
+quantize, dequantize = checks.check_quantize(quantize, dequantize)
+# Try to get a real weight matrix from the open model.
+#   Why: real weights show real errors.
 w = customise.open_model_layer()
+# Note where the weights came from.
+#   Why: always know whether results are real or simulated.
 source = "a real weight matrix from the open model" if w is not None else "random weights shaped like a model's"
+# If the real model isn't loaded, make random weights of the same shape and spread.
+#   Why: the notebook still works without the download.
 if w is None:
     w = np.random.default_rng(0).normal(0, 0.02, (896, 896))
+# Start an empty list of results.
+#   Why: one row per setting.
 rows = []
+# Try 8, 4, 3 and 2 bits.
+#   Why: find where the saving starts to hurt.
 for bits in (8, 4, 3, 2):
+    # With one scale for the whole matrix, or one per 64 weights.
+    #   Why: see how much groups help.
     for gs in (None, 64):
+        # Quantize the weights.
+        #   Why: shrink them.
         q, s = quantize(w, bits, gs)
+        # Rebuild them and measure the average error relative to the weights' size.
+        #   Why: a percentage is easy to judge.
         err = np.abs(dequantize(q, s, w.shape) - w).mean() / np.abs(w).mean()
+        # Record bits, grouping, error and size.
+        #   Why: the trade-off in one row.
         rows.append({"Bits": bits, "Scale per": "whole matrix" if gs is None else f"{gs} weights",
                      "Average error": f"{err:.1%}", "Size vs 16-bit": f"{bits / 16:.0%}"})
+# Print the weights' source.
+#   Why: real or simulated.
 print("Quantizing", source)
+# Show the table.
+#   Why: 8 bits is nearly free; below 4 the error grows fast.
 pd.DataFrame(rows)'''),
     md("Does rounding change what the model *says*? Quantize the tiny transformer from Lab 4 and compare its next-token choice with the full-precision one:"),
-    code('''pd.DataFrame([{"Bits": b, "Same next token (scale per matrix)": f"{customise.quantized_decoder_agreement(b, None):.0%}",
+    code('''# For several bit widths, measure how often a quantized toy model still picks the same next word, with and without
+# groups.
+#   Why: error in numbers matters only if it changes the answers.
+pd.DataFrame([{"Bits": b, "Same next token (scale per matrix)": f"{customise.quantized_decoder_agreement(b, None):.0%}",
                "Same next token (scale per 32 weights)": f"{customise.quantized_decoder_agreement(b, 32):.0%}"}
               for b in (8, 6, 4, 3, 2)])'''),
     md("""
@@ -119,24 +180,49 @@ ones, `B` (d × r) and `A` (r × d), so the layer becomes `W + B·A`. With rank 
 
 **✏️ Exercise 2.** Write `lora_params(d_in, d_out, r)`: the numbers in `A` (r × d_in) and `B` (d_out × r).
 """),
-    code('''def lora_params(d_in, d_out, r):
+    code('''# Define the count of numbers LoRA trains for one weight matrix.
+#   Why: LoRA adapts a model by training two thin matrices instead of the whole one.
+def lora_params(d_in, d_out, r):
+    # Rank times inputs, plus outputs times rank.
+    #   Why: far fewer numbers to train and store than the full matrix.
     return r * d_in + d_out * r''',
-         '''def lora_params(d_in, d_out, r):
+         '''# Define the count of numbers LoRA trains for one weight matrix.
+#   Why: LoRA adapts a model by training two thin matrices instead of the whole one.
+def lora_params(d_in, d_out, r):
     # TODO: numbers in A (r x d_in) plus numbers in B (d_out x r)
+    #   Why: fewer trainable numbers means a cheaper GPU and a small file per customer or task.
     raise NotImplementedError'''),
-    code('''lora_params = checks.check_lora_params(lora_params)
+    code('''# Check your function.
+#   Why: the counts below depend on it.
+lora_params = checks.check_lora_params(lora_params)
+# Try four ranks.
+#   Why: higher rank adapts more, at more cost.
 for r in (4, 8, 16, 64):
+    # Count the trainable numbers for LoRA on two matrix types in every layer of a 7B model.
+    #   Why: the usual starting choice.
     t = customise.lora_total(r, targets=("q", "v"))
+    # Print the count and its share of the model.
+    #   Why: a tiny share of the model is trained.
     print(f"LoRA rank {r:>2} on the q and v matrices of a 7B model: {t:>12,} trainable numbers = {t / 7e9:.3%} of the model")'''),
     md("""
 Can such a small add-on learn anything useful? Many real changes in behaviour turn out to be **low-rank**:
 they need few directions. Train LoRA in numpy on a layer whose new behaviour has rank 4:
 """),
-    code('''rows = []
+    code('''# Start an empty list of results.
+#   Why: one row per rank.
+rows = []
+# Try ranks 1, 2, 4 and 8.
+#   Why: find the smallest rank that learns the task.
 for r in (1, 2, 4, 8):
+    # Train a small LoRA and get its error over time and its size.
+    #   Why: see how well each rank learns.
     losses, n = customise.train_lora(rank=r)
+    # Record rank, size, the full layer's size, and the error before and after.
+    #   Why: compare cost with quality.
     rows.append({"LoRA rank": r, "Trainable numbers": n, "Full layer": 64 * 64,
                  "Error at start": f"{losses[0]:.4f}", "Error after training": f"{losses[-1]:.5f}"})
+# Show the table.
+#   Why: a small rank is often enough.
 pd.DataFrame(rows)'''),
     md("""
 Rank 4 learns it completely with an eighth of the numbers; rank 1 and 2 can't. `B` starts at zero, so training
@@ -165,20 +251,45 @@ the frozen base in **4 bits** (Part A) and trains the LoRA add-on in higher prec
 **✏️ Exercise 3.** Write `finetune_memory_gb(params, method, trainable=0)` with `customise.BYTES[method]` bytes per
 base weight, plus `trainable * 16` bytes unless the method is `"full"`; in GB (÷ 1e9).
 """),
-    code('''def finetune_memory_gb(params, method, trainable=0):
+    code('''# Define the memory needed to fine-tune a model, by method.
+#   Why: memory decides which GPU you rent.
+def finetune_memory_gb(params, method, trainable=0):
+    # LoRA methods also store extra data for each trainable number.
+    #   Why: the training state for the small part being trained.
     extra = 0 if method == "full" else trainable * 16
+    # Bytes per model number by method, plus the extra, in GB.
+    #   Why: full fine-tuning needs far more than LoRA or QLoRA.
     return (params * customise.BYTES[method] + extra) / 1e9''',
-         '''def finetune_memory_gb(params, method, trainable=0):
+         '''# Define the memory needed to fine-tune a model, by method.
+#   Why: memory decides which GPU you rent.
+def finetune_memory_gb(params, method, trainable=0):
     # TODO: params * customise.BYTES[method], plus trainable * 16 unless method == "full"; / 1e9
+    #   Why: the method you pick decides the size of GPU, and so the cost of training.
     raise NotImplementedError'''),
-    code('''finetune_memory_gb = checks.check_finetune_memory(finetune_memory_gb)
+    code('''# Check your function.
+#   Why: the table below depends on it.
+finetune_memory_gb = checks.check_finetune_memory(finetune_memory_gb)
+# Start an empty list of results.
+#   Why: one row per model and method.
 rows = []
+# Two sizes: 7B and 70B, with their LoRA trainable counts.
+#   Why: costs grow very differently with size.
 for name, params, trainable in [("7B", 7e9, customise.lora_total(16)), ("70B", 70e9, customise.lora_total(16) * 8)]:
+    # Three methods: full, LoRA and QLoRA.
+    #   Why: compare them like for like.
     for method in ("full", "lora", "qlora"):
+        # Work out the memory.
+        #   Why: the number that picks the GPU.
         gb = finetune_memory_gb(params, method, trainable)
+        # Find the smallest GPU that fits, with 20% extra for working memory.
+        #   Why: turns GB into a rental decision.
         fits = next((g for g, mem in customise.GPUS if gb * 1.2 <= mem), "several GPUs")   # +20% for activations
+        # Record model, method, memory and GPU.
+        #   Why: the decision in one row.
         rows.append({"Model": name, "Method": method.upper() if method != "full" else "Full fine-tune",
                      "Memory (GB, before activations)": round(gb, 1), "Smallest GPU that fits": fits})
+# Show the table.
+#   Why: QLoRA can tune a big model on one affordable GPU.
 pd.DataFrame(rows)'''),
     md("""
 QLoRA is what made fine-tuning a 7B model possible on a free Colab GPU. The price: training is slower (weights
@@ -199,18 +310,40 @@ then run the student on everything. Here the student is deliberately tiny, a wor
 see the whole idea in seconds. In practice the student is a small LLM fine-tuned (often with LoRA) on the
 teacher's answers.
 """),
-    code('''TEACHER = "sonnet"          # any model; you'll be asked for its key
+    code('''# Choose a big teacher model.
+#   Why: its answers will train a much smaller student.
+TEACHER = "sonnet"          # any model; you'll be asked for its key
+# Make sure there's a key for it, or the offline demo stands in.
+#   Why: the provider bills per call; the key never appears in the notebook.
 keys.need(TEACHER)
+# Have the teacher label 160 practice messages and train a small student on them (distillation).
+#   Why: the student then does the job at a tiny cost.
 d = customise.distill(TEACHER, n_train=160)
+# Print what labelling cost and who answered.
+#   Why: a one-off cost to set against monthly savings.
 print(f"Teacher labelled 160 practice messages for {models.usd(d['labelling_cost'])} (answered by {', '.join(d['providers'])})")
+# Print the teacher's and student's accuracy on 30 real tickets, and how often they agree.
+#   Why: check the student is good enough before replacing the teacher.
 print(f"On 30 real tickets with human labels: teacher {d['teacher_accuracy']:.0%}, student {d['student_accuracy']:.0%}; "
       f"they agree on {d['agreement']:.0%}")
+# Show the results.
+#   Why: see where they disagree.
 pd.DataFrame(d["rows"])'''),
-    code('''per_day = 50_000
+    code('''# Assume 50,000 tickets a day.
+#   Why: a realistic volume for a utility.
+per_day = 50_000
+# Work out the teacher's monthly cost at that volume.
+#   Why: the bill if every ticket goes to the big model.
 teacher_month = d["teacher_cost_per_ticket"] * per_day * 30
+# Print it.
+#   Why: the cost to beat.
 print(f"Teacher on every ticket: {models.usd(teacher_month)} a month")
+# Print the student's cost: no API fees after the one-off labelling.
+#   Why: the saving distillation buys.
 print(f"Student on every ticket: about $0 a month in API fees (it runs on any server), "
       f"after a one-off {models.usd(d['labelling_cost'])} of labelling")
+# Print how small the student is.
+#   Why: small enough to run on any server.
 print(f"The student is {d['student_size']:,} numbers; the teacher has billions.")'''),
     md("""
 The student copies the teacher, mistakes included, and is only good at the one job it was trained for: ask it
@@ -230,18 +363,40 @@ On a GPU runtime (Colab: **Runtime → Change runtime type → T4 GPU**), this t
 small open model's attention, using six answers in PowerCo's house style, then asks a new question before and
 after. It installs `peft` and takes a minute or two. It's off by default.
 """),
-    code('''RUN_REAL_LORA = False
+    code('''# The switch: run a real LoRA fine-tune?
+#   Why: off by default because it needs a GPU.
+RUN_REAL_LORA = False
+# If it's on:
+#   Why: only then install and train.
 if RUN_REAL_LORA:
+    # Load tools to run a command.
+    #   Why: to install the LoRA library.
     import subprocess, sys
+    # Install the LoRA library (peft).
+    #   Why: it isn't installed by default.
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "peft"], check=True)
+    # Try the demo, catching any error.
+    #   Why: a failed download shouldn't stop the notebook.
     try:
+        # Fine-tune the open model for 60 steps with LoRA.
+        #   Why: the real version of what you simulated.
         out = customise.real_lora_demo(steps=60)
+        # Print how many numbers were trained, of how many.
+        #   Why: confirm the small share.
         print(f"Trainable: {out['trainable']:,} of {out['total']:,} numbers ({out['trainable_share']:.2%})")
+        # Print the training loss before and after.
+        #   Why: it should fall.
         print(f"Training loss {out['first_loss']:.2f} -> {out['last_loss']:.2f}")
+        # Print an answer before and after training.
+        #   Why: see the change in behaviour.
         print("\\nBefore:", out["before"]); print("\\nAfter: ", out["after"])
     except Exception as e:
+        # If it failed, print why.
+        #   Why: so you can fix the setup.
         print("Couldn't run the real LoRA demo:", e)
 else:
+    # Otherwise say it was skipped and how to run it.
+    #   Why: so the learner knows the option exists.
     print("Skipped. Set RUN_REAL_LORA = True on a GPU runtime to try it.")'''),
     md("""
 Expect the *style* to change (greeting, sign-off, citation) after six examples, and the *facts* to stay
@@ -255,15 +410,31 @@ quantization error, and distillation with the teacher of your choice.
 `docs/guides/lab07_for_managers.md` is a 15-minute guide for colleagues who don't code.
 """),
     md("## Quick check\n\nThree questions on this lab. Type your letters in the second cell; answers are explained there."),
-    code('''from llmlab import quiz
+    code('''# Load the quiz.
+#   Why: three quick questions show whether the main ideas stuck.
+from llmlab import quiz
+# Show Lab 7's three questions.
+#   Why: answer them before reading on; recalling is what makes it stick.
 quiz.show(7)'''),
-    code('''quiz.check(7, quiz.answers(7))''',
-         '''quiz.check(7, "")      # your answers, e.g. "b a c"'''),
-    code('''from llmlab import providers
+    code('''# Check the answers (here, the right ones) and read why each is right.
+#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
+quiz.check(7, quiz.answers(7))''',
+         '''# Check your answers and read why each is right.
+#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
+quiz.check(7, "")      # your answers, e.g. "b a c"'''),
+    code('''# Load the model-calling helpers again.
+#   Why: so this cell also works if you run it on its own.
+from llmlab import providers
+# Print what this notebook has spent on real API calls.
+#   Why: know what your experiments cost; a session budget also stops calls before they get expensive.
 print(providers.spend_summary())      # what this notebook has cost so far'''),
-    code('''from llmlab.playground import launch
+    code('''# Load the playground: an app that does what this notebook did, with buttons instead of code.
+#   Why: colleagues who don't code can try making models smaller and cheaper themselves.
+from llmlab.playground import launch
+# Start it.
+#   Why: share the link with your team, so a decision can be agreed together.
 app = launch()
-# app.close()'''),
+# To stop the app when you're done, run: app.close()'''),
     md("""
 ## Reflect
 
