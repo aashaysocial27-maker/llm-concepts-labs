@@ -44,12 +44,21 @@ Every model comes with a **card**: who makes it, the price per million tokens in
 at once (context window), whether it reads images, and whether you can download the weights. Cards marked
 *unverified* come from public listings: check the company's own page before you rely on a number.
 """),
-    code('''import pandas as pd
+    code('''# Load pandas, the tool that shows data as tables you can read like a spreadsheet.
+#   Why: choosing between a dozen models is a comparison job, and a table puts the trade-offs side by side.
+import pandas as pd
+# Load this course's helpers: model cards, API keys, the code that calls each company, the test set and checks.
+#   Why: they hide the plumbing, so your time goes on the business decision, not on wiring up five different APIs.
 from llmlab import models, keys, providers, choose, evals, checks, presets
 
-pd.DataFrame([{"Model": m.label, "Company": m.company, "$/M in": m.price_in, "$/M out": m.price_out,
-               "Context": f"{m.context_window:,}", "Images": "yes" if m.images else "no",
-               "Weights": m.weights, "Verified": "yes" if m.verified else "unverified"}
+# Build one row per model card: company, prices, context window, images, open weights, and whether it's verified.
+#   Why: this is the shortlist meeting on one screen: what each option costs and what it can do, before any testing.
+pd.DataFrame([{"Model": m.label, "Company": m.company,
+               "$/M in": m.price_in, "$/M out": m.price_out,      # dollars per million tokens read / written
+               "Context": f"{m.context_window:,}",               # how many tokens it can read at once
+               "Images": "yes" if m.images else "no",            # can it read screenshots?
+               "Weights": m.weights,                              # can you download it and run it yourself?
+               "Verified": "yes" if m.verified else "unverified"} # unverified = from public listings: double-check
               for k, m in models.MODELS.items() if k != "offline"])'''),
     md("""
 Price is not quality. The cheapest model may be right for PowerCo, or useless. You find out in two steps:
@@ -63,35 +72,75 @@ of models that meet every requirement given, sorted by output price, then input 
 (it's not a model). `open_weights=True` means only models you run yourself (`m.provider == "local"`);
 `None` means either is fine. `keys_only`, if given, is a list of allowed keys.
 """),
-    code('''def shortlist(needs_images=False, min_context=0, max_price_out=None, open_weights=None, keys_only=None):
+    code('''# Define the filter: give it PowerCo's hard requirements, get back the models that meet every one.
+#   Why: hard requirements rule models out for free. There's no point paying to test a model that can't do the job.
+def shortlist(needs_images=False, min_context=0, max_price_out=None, open_weights=None, keys_only=None):
+    # Start an empty shortlist.
+    #   Why: a model goes on it only after clearing every requirement below.
     out = []
+    # Go through every model card in turn (k is its short name, m its card).
+    #   Why: every option gets exactly the same checks, so the shortlist is fair and easy to defend.
     for k, m in models.MODELS.items():
+        # Skip the offline demo.
+        #   Why: it's a stand-in that lets the notebook run without keys, not a model PowerCo could buy.
         if k == "offline":
             continue
+        # Skip it if we need images and it can't read them.
+        #   Why: customers send screenshots of bills and bank statements; a text-only model can't help them.
         if needs_images and not m.images:
             continue
+        # Skip it if it can't read enough text at once (its context window is too small).
+        #   Why: long help articles and conversation history must fit, or it answers without the facts.
         if m.context_window < min_context:
             continue
+        # Skip it if its output price is over budget.
+        #   Why: at a million answers a day, a fraction of a cent per answer decides whether the service pays.
         if max_price_out is not None and m.price_out > max_price_out:
             continue
+        # Skip it if it doesn't match the hosting choice: run it ourselves (open weights) or rent it (closed).
+        #   Why: some data may not leave the building; that's a legal decision, and it rules models in or out.
         if open_weights is not None and (m.provider == "local") != open_weights:
             continue
+        # Skip it if it isn't on the approved list.
+        #   Why: purchasing may only allow companies we already have a contract with.
         if keys_only is not None and k not in keys_only:
             continue
+        # It met every requirement: put it on the shortlist.
+        #   Why: these are the only models worth spending test money on.
         out.append(k)
+    # Sort by output price, then input price, cheapest first.
+    #   Why: output tokens cost several times more than input tokens, so output price drives the bill.
     return sorted(out, key=lambda k: (models.get(k).price_out, models.get(k).price_in))''',
-         '''def shortlist(needs_images=False, min_context=0, max_price_out=None, open_weights=None, keys_only=None):
+         '''# Define the filter: give it PowerCo's hard requirements, get back the models that meet every one.
+#   Why: hard requirements rule models out for free. There's no point paying to test a model that can't do the job.
+def shortlist(needs_images=False, min_context=0, max_price_out=None, open_weights=None, keys_only=None):
+    # Start an empty shortlist.
+    #   Why: a model goes on it only after clearing every requirement.
     out = []
+    # Go through every model card in turn (k is its short name, m its card).
+    #   Why: every option gets exactly the same checks, so the shortlist is fair and easy to defend.
     for k, m in models.MODELS.items():
         # TODO: skip "offline", then skip any model that misses a requirement:
         #   m.images, m.context_window, m.price_out, (m.provider == "local"), keys_only
+        #   Why: each check you add removes models that can't do PowerCo's job, before any money goes on testing.
         pass
     # TODO: sort by (price_out, price_in)
+    #   Why: cheapest first, so the first model that passes the test later is also the cheapest one.
     return out'''),
-    code('''shortlist = checks.check_shortlist(shortlist)
+    code('''# Wrap your function in the course's checker: it tries it on cases with known answers and shows ✅ or ❌.
+#   Why: test a tool on known cases before you trust it with a real decision.
+shortlist = checks.check_shortlist(shortlist)
+# Write down PowerCo's three hard requirements: reads screenshots, holds 200K tokens, output under $12 per million.
+#   Why: these come from the business (customers' screenshots, long articles, the budget), not from the tech team.
 needs = dict(needs_images=True, min_context=200_000, max_price_out=12)
+# Run the filter with those requirements.
+#   Why: this gives the models worth paying to test in Part B.
 candidates = shortlist(**needs)
+# Print the requirements in plain words.
+#   Why: anyone reading the result should see which rules produced it.
 print("PowerCo needs: reads screenshots, holds 200K tokens, output under $12 per million")
+# Print the shortlist by model name.
+#   Why: this is the list you'd take to your manager. Every model on it can do the job; quality decides the rest.
 print("Shortlist:", [models.get(k).label for k in candidates])'''),
     md("""
 > **Takeaway (16), part 1:** hard requirements remove models without any testing. Everything else is a question
@@ -116,9 +165,15 @@ of seven kinds, because customers don't all ask the same way:
 | hinglish | *mera refund kab tak aayega?* | mixed Hindi and English, common in PowerCo's market |
 | unanswerable | *Do you pay interest on a credit balance?* | not in the articles: a good assistant says it doesn't know |
 """),
-    code('''from collections import Counter
+    code('''# Load Counter, a tool that counts how often each value appears.
+#   Why: we want to see the mix of question kinds in one line.
+from collections import Counter
+# Count the test questions of each kind (plain, paraphrase, Hinglish, ...).
+#   Why: a test set should look like real customers. If a kind is missing, you can't know how the model handles it.
 print(Counter(g["kind"] for g in evals.GOLDEN))'''),
-    code('''pd.DataFrame([{"ID": g["id"], "Question": g["question"], "Must include": ", ".join(g["must_include"]) or "says it doesn't know",
+    code('''# Show every test question, the facts a right answer must include, whether it's hard, and its source article.
+#   Why: read the test set yourself. It should ask what customers really ask, or a high score means nothing.
+pd.DataFrame([{"ID": g["id"], "Question": g["question"], "Must include": ", ".join(g["must_include"]) or "says it doesn't know",
                "Hard": "yes" if g["hard"] else "", "Source": g["source"] or "none"} for g in evals.GOLDEN])'''),
     md("""
 Each answer is scored automatically: **correct** if it contains every required fact (or, for the unanswerable
@@ -127,42 +182,87 @@ ones, says it doesn't know). The model gets the 3 most relevant articles and Pow
 The next cell asks for keys you don't have yet (hidden input; press Enter to skip). Without keys, the **offline
 demo** stands in: it shows how such a table is built and read, not which model is better.
 """),
-    code('''test_models = ["haiku", "sonnet", "opus", "open"]
+    code('''# The models to test: Claude Haiku, Sonnet and Opus, and the small open model.
+#   Why: small, medium, large and self-hosted are the four kinds of option PowerCo could choose from.
+test_models = ["haiku", "sonnet", "opus", "open"]
+# Other companies' models you could add to the comparison.
+#   Why: comparing vendors keeps the choice honest, and gives PowerCo a fallback if one provider fails or raises prices.
 other_companies = ["gpt-small", "gemini-flash", "grok-fast"]   # optional: compare other companies' models too
+# The switch for that comparison; off by default.
+#   Why: each company needs its own key and its own bill, so including them is your choice.
 USE_OTHER_COMPANIES = False                                     # set to True and give their keys when asked
+# If the switch is on, add the other companies' models to the test list.
+#   Why: same questions and same marking for everyone, so the comparison is fair.
 if USE_OTHER_COMPANIES:
     test_models += other_companies
+# Make sure there's a key for each model: it asks for missing ones (hidden input), or the offline demo stands in.
+#   Why: a key is how a provider bills you. It's never typed into a cell, so sharing the notebook never shares it.
 keys.need(*test_models)
 
+# Start an empty list for each model's report card.
+#   Why: we keep every result, so the models can be compared side by side afterwards.
 reports = []
+# Test each model in turn.
+#   Why: each one gets the same 69 questions, the same instructions and the same marking.
 for m in test_models:
+    # Ask it all 69 questions with PowerCo's instructions (the system prompt), and mark every answer.
+    #   Why: this is the test that replaces guessing. With real keys it costs a few cents per model.
     rep = evals.run_set(m, system=presets.POWERCO_SYSTEM)
+    # Keep its report card.
+    #   Why: the decision needs all of them together, not just the last one.
     reports.append(rep)
+    # Print its score, and who actually answered: the real model, or the offline demo standing in.
+    #   Why: always know what produced a number before you act on it. Offline demo scores are not evidence.
     print(f"{models.get(m).label:40} {rep['accuracy']:.0%} correct   answered by {', '.join(rep['providers'])}")
+# Show all report cards as one table: accuracy, cost per answer and speed.
+#   Why: quality, cost and speed are the three things the business trades off against each other.
 pd.DataFrame([evals.summary_row(r) for r in reports])'''),
     md("Look at *which* questions each model missed. The hard ones and the unanswerable ones separate models; "
        "the easy ones don't."),
-    code('''misses = pd.DataFrame([{"Model": models.get(r["model"]).label, "Question": row["id"],
+    code('''# List every question a model got wrong: whether it was hard, whether it could be answered, and the answer's start.
+#   Why: the score says how many were wrong; the misses say which customers got a bad answer, and that's what you fix.
+misses = pd.DataFrame([{"Model": models.get(r["model"]).label, "Question": row["id"],
                         "Hard": row["hard"], "Answerable": row["answerable"], "Answer": row["answer"][:140]}
                        for r in reports for row in r["rows"] if not row["correct"]])
+# Show that list.
+#   Why: read real wrong answers. They show whether a miss is harmless wording or a wrong promise to a customer.
 misses'''),
     md("""
 **✏️ Exercise 2.** Write `cheapest_that_passes(reports, pass_mark)`: of the reports whose `accuracy` is at least
 `pass_mark`, return the `model` with the lowest `cost_per_answer` (ties: lower `avg_latency_s`). Return `None` if
 none passes.
 """),
-    code('''def cheapest_that_passes(reports, pass_mark):
+    code('''# Define the decision rule: of the models that reach the pass mark, pick the cheapest.
+#   Why: this is the rule for the whole lab: the smallest model that is good enough, job by job.
+def cheapest_that_passes(reports, pass_mark):
+    # Keep only the models whose accuracy is at least the pass mark.
+    #   Why: a cheap model that gives wrong answers costs more in complaints and refunds than it saves.
     passing = [r for r in reports if r["accuracy"] >= pass_mark]
+    # If none passed, answer None.
+    #   Why: "nothing is good enough" is a real answer. It means fix the prompt or the data, not quietly lower the bar.
     if not passing:
         return None
+    # Return the cheapest per answer; if two cost the same, the faster one.
+    #   Why: cost is paid on every answer, and speed is how long every customer waits.
     return min(passing, key=lambda r: (r["cost_per_answer"], r["avg_latency_s"]))["model"]''',
-         '''def cheapest_that_passes(reports, pass_mark):
+         '''# Define the decision rule: of the models that reach the pass mark, pick the cheapest.
+#   Why: this is the rule for the whole lab: the smallest model that is good enough, job by job.
+def cheapest_that_passes(reports, pass_mark):
     # TODO: keep reports with r["accuracy"] >= pass_mark; return the "model" of the cheapest
     #       (r["cost_per_answer"], then r["avg_latency_s"]); None if nothing passes
+    #   Why: good enough first, then cheapest. A cheap model that fails customers costs more than it saves.
     raise NotImplementedError'''),
-    code('''cheapest_that_passes = checks.check_cheapest_that_passes(cheapest_that_passes)
+    code('''# Wrap your function in the checker.
+#   Why: as before, prove it on known cases before it makes a real choice.
+cheapest_that_passes = checks.check_cheapest_that_passes(cheapest_that_passes)
+# Try four pass marks, from 70% to 90%.
+#   Why: the pass mark is a business decision. Seeing the pick change helps you agree it with the business.
 for mark in (0.7, 0.75, 0.8, 0.9):
+    # Find the cheapest model that reaches this mark.
+    #   Why: a stricter mark usually means a pricier model; this shows exactly where the price steps up.
     pick = cheapest_that_passes(reports, mark)
+    # Print the pick, or what to do if nothing passes.
+    #   Why: when no model is good enough, the fix is usually a better prompt or better articles, not a bigger model.
     print(f"Pass mark {mark:.0%}: {models.get(pick).label if pick else 'nothing passes: improve the prompt (Lab 2) or the data'}")'''),
     md("""
 The pass mark is a **business decision**, not a technical one: what does a wrong answer cost PowerCo? A wrong
@@ -183,15 +283,29 @@ bigger model needed. Re-run the test whenever you change either.
 The scores above come from a simple rule: an answer is correct if it contains the exact phrase, such as
 *"10 working days"*. Here are 26 answers that people marked by hand. See how often the rule agrees with them:
 """),
-    code('''from llmlab import judge
+    code('''# Load the AI grader (the "judge"): a model that marks answers the way a person would.
+#   Why: exact-phrase marking fails right answers worded differently. A judge reads meaning, at a cost per answer.
+from llmlab import judge
+# Choose the model that does the marking.
+#   Why: a small model keeps marking cheap. Ideally use another company's, so it doesn't favour its own family.
 JUDGE_MODEL = "haiku"     # the grader; a different company's model avoids it favouring its own answers
+# Make sure there's a key for the grader.
+#   Why: every mark is a real model call, billed like an answer.
 keys.need(JUDGE_MODEL)
+# Mark 26 answers that people already marked by hand, three ways: exact phrase, simple rules, and the judge.
+#   Why: trust a grader only as far as it agrees with people. This measures that before you rely on it.
 rows, summary = judge.agreement_table(JUDGE_MODEL)
+# A tiny helper that turns True / False into ✅ / ❌.
+#   Why: ticks and crosses are quicker to scan than words.
 mark = lambda b: "✅" if b else "❌"
+# Show each answer with the people's mark, both automatic marks, and the reasons.
+#   Why: where they disagree shows exactly which kind of answer each grader gets wrong.
 pd.DataFrame([{"Answer": r["answer"], "People": mark(r["people"]), "Exact phrase": mark(r["exact"]),
                "Judge": mark(r["judge"]), "Judge's reason": r["judge_reason"], "Why people marked it so": r["why"]}
               for r in rows])'''),
-    code('''pd.DataFrame([{"Grader": {"exact": "Exact phrase", "rules": "Rules (no key)", "judge": f"Judge: {rows[0]['judged_by']}"}[g],
+    code('''# Sum up each grader: how often it agrees with people, its kappa (agreement beyond luck), and its two mistakes.
+#   Why: passing a wrong answer is worse than failing a right one: the wrong one reaches a customer as a promise.
+pd.DataFrame([{"Grader": {"exact": "Exact phrase", "rules": "Rules (no key)", "judge": f"Judge: {rows[0]['judged_by']}"}[g],
                "Agrees with people": f"{v['agree']:.0%}", "Kappa (1 = perfect, 0 = chance)": f"{v['kappa']:.2f}",
                "Passes wrong answers": v["passes_wrong"], "Fails right answers": v["fails_right"]}
               for g, v in summary.items()])'''),
@@ -210,9 +324,17 @@ Use a judge carefully:
 
 Now mark the test set with the judge instead of exact phrases:
 """),
-    code('''for m in ["haiku", "sonnet"]:
+    code('''# Test two models again, this time marked by the judge.
+#   Why: see whether the choice of model changes once the marking is closer to a person's.
+for m in ["haiku", "sonnet"]:
+    # Run the 69 questions, with the judge marking each answer (one extra model call per answer).
+    #   Why: better marking costs money. It's worth it when exact-phrase marking would mislead the decision.
     rep = evals.run_set(m, system=presets.POWERCO_SYSTEM, scorer=judge.scorer(JUDGE_MODEL))
+    # Work out the exact-phrase score for the same answers.
+    #   Why: same answers, two markers, so any gap between the scores comes from the marking alone.
     exact = sum(r["exact_correct"] for r in rep["rows"]) / rep["n"]
+    # Print both scores and who did the marking.
+    #   Why: if the offline rules stood in for the judge, you need to know before you quote the number.
     print(f"{models.get(m).label:40} exact phrase {exact:.0%}  judge {rep['accuracy']:.0%}  "
           f"(marked by {rep['rows'][0]['judged_by']})")'''),
     md("""
@@ -230,12 +352,24 @@ to the cheaper model, check three things.
 **1. A range, not a number.** If a model got 50 of 69 right, the true rate across all customer questions is
 probably (95% of the time) somewhere in this range:
 """),
-    code('''rows = []
+    code('''# Start an empty table.
+#   Why: one row per model, each with its range.
+rows = []
+# Go through each model's report card.
+#   Why: every model gets a range, not just the one we hope to pick.
 for r in reports:
+    # Count its right answers (k) and the number of questions (n).
+    #   Why: how sure we can be depends on both: 50 right out of 69 is less certain than 500 out of 690.
     k, n = sum(x["correct"] for x in r["rows"]), r["n"]
+    # Work out the range its true accuracy is probably in (95% of the time), using the Wilson method.
+    #   Why: 69 questions are a sample of what customers ask; the range shows how far the real rate could be.
     low, high = evals.wilson(k, n)
+    # Add a row: the score and its range.
+    #   Why: "72%, probably between 60% and 81%" stops anyone over-reading a small gap between models.
     rows.append({"Model": models.get(r["model"]).label, "Correct": f"{k}/{n} = {k/n:.0%}",
                  "Probably between": f"{low:.0%} and {high:.0%}"})
+# Show the table.
+#   Why: overlapping ranges are your warning that the test can't yet separate those models.
 pd.DataFrame(rows)'''),
     md("""
 The ranges overlap. With 17 questions they would be about twice as wide; with 300, about half. A 3-point gap
@@ -245,10 +379,20 @@ between two models means little on a set this size.
 each model comes out ahead. Because both models answered the *same* questions, this is sharper than comparing
 the two ranges.
 """),
-    code('''by_model = {r["model"]: r for r in reports}
+    code('''# Index the report cards by model name.
+#   Why: we're about to compare particular pairs of models.
+by_model = {r["model"]: r for r in reports}
+# Compare two pairs: Sonnet against Haiku, and Opus against Sonnet.
+#   Why: each step up costs more. The question is whether the next model up is really better.
 for a, b in [("sonnet", "haiku"), ("opus", "sonnet")]:
+    # Only if both models in the pair were tested.
+    #   Why: skip pairs you didn't run, instead of stopping with an error.
     if a in by_model and b in by_model:
+        # Resample the questions thousands of times and see how the gap between the two moves (the bootstrap).
+        #   Why: it tells you whether paying for the bigger model buys a real improvement or just noise.
         d = evals.bootstrap_diff(by_model[a], by_model[b])
+        # Print the gap, its range, and how often the first model came out ahead.
+        #   Why: a range that includes 0 means "not proven": don't pay more, or switch, until you've tested more.
         print(f"{models.get(a).label} vs {models.get(b).label}: gap {d['gap']:+.0%} (95% range {d['low']:+.0%} to "
               f"{d['high']:+.0%}); ahead in {d['a_better']:.0%} of resamples")'''),
     md("""
@@ -257,7 +401,9 @@ model (or before you drop it).
 
 **3. Where are the misses?** One accuracy number hides *which* customers get bad answers:
 """),
-    code('''pd.DataFrame([{"Model": models.get(r["model"]).label,
+    code('''# For each model, show right answers by kind of question (plain, Hinglish, messy, ...).
+#   Why: one overall score can hide that a whole group of customers, like Hinglish speakers, gets worse answers.
+pd.DataFrame([{"Model": models.get(r["model"]).label,
                **{kind: f"{c}/{n}" for kind, (c, n) in evals.by_kind(r).items()}} for r in reports])'''),
     md("""
 Look for a kind where every model struggles (a gap in the articles, or in the prompt) and a kind where one model
@@ -267,8 +413,14 @@ is much worse (Hinglish questions can matter more to PowerCo than the overall sc
 moves by more than a few points, judge on the average, and lower the temperature where the model accepts it.
 The offline demo gives the same answers every time, so with no key all three runs match.
 """),
-    code('''REPEAT_MODEL = "haiku"     # any model you have a key for
+    code('''# Pick the model to run again.
+#   Why: one model is enough to see how much scores wobble from run to run.
+REPEAT_MODEL = "haiku"     # any model you have a key for
+# Run the whole test three times on it.
+#   Why: real models can answer differently each time, so a single run might be lucky or unlucky.
 runs = evals.repeat(REPEAT_MODEL, times=3, system=presets.POWERCO_SYSTEM)
+# Print the three scores and who answered.
+#   Why: if they move by more than a few points, decide on the average, never on the best run.
 print(models.get(REPEAT_MODEL).label, "three runs:", ", ".join(f"{r['accuracy']:.0%}" for r in runs),
       "| answered by", ", ".join(runs[0]["providers"]))'''),
     md("""
@@ -288,17 +440,35 @@ you choose how hard they try with **effort** (`low` → `max`). Other companies 
 
 Ask the hard question (two refunds, two different timelines) at low and high effort:
 """),
-    code('''hard = next(g for g in evals.GOLDEN if g["id"] == "big-refund")
+    code('''# Pick the hard test question: two refunds with two different timelines.
+#   Why: thinking helps on problems with several steps; an easy question wouldn't show any difference.
+hard = next(g for g in evals.GOLDEN if g["id"] == "big-refund")
+# Build the request: the question, PowerCo's instructions, and the most relevant help articles.
+#   Why: the same set-up as the test, so only the model and the effort change.
 req = providers.Request(user=hard["question"], system=presets.POWERCO_SYSTEM,
                         documents=evals.retrieve(hard["question"]))
+# Start an empty table.
+#   Why: one row per model and effort level.
 rows = []
+# Try each Claude model, smallest to largest.
+#   Why: see whether a small model that thinks harder can match a big model that doesn't.
 for m in ["haiku", "sonnet", "opus"]:
+    # Try low effort, then high.
+    #   Why: effort is a dial, and you pay for it in output tokens and in waiting time.
     for effort in ["low", "high"]:
+        # Ask the question at that effort level.
+        #   Why: same question each time, so any difference comes from the model and the effort alone.
         r = providers.run(m, req.copy(effort=effort))
+        # Record: right or wrong, output tokens (thinking included), cost, seconds, and who answered.
+        #   Why: the decision needs all of them: accuracy against cost and the customer's wait.
         rows.append({"Model": models.get(m).label, "Effort": effort, "Correct": evals.score(hard, r.text)["correct"],
                      "Output tokens": r.output_tokens, "Cost": models.usd(r.cost_usd), "Seconds": round(r.latency_s, 2),
                      "Answered by": r.provider})
+# Print the question.
+#   Why: so you can judge the answers yourself.
 print("Question:", hard["question"])
+# Show the table.
+#   Why: if high effort doesn't change "Correct", it's cost and delay with no benefit for this job.
 pd.DataFrame(rows)'''),
     md("""
 Read the **output tokens** column: high effort writes many more tokens than you see in the answer. On an easy
@@ -317,16 +487,34 @@ question (`refund-time`) by changing the ID above.
 Customers send screenshots. **Multimodal** models read images (and PDFs) along with the text. Here is Asha's
 bank statement:
 """),
-    code('''from IPython.display import Image, display
+    code('''# Load the tools that show a picture inside the notebook.
+#   Why: see what the customer sent before you judge how the model read it.
+from IPython.display import Image, display
+# Draw Asha's sample bank statement and save it as an image (invented data, for teaching).
+#   Why: a realistic screenshot, without using any real customer's details.
 path = choose.statement_image("results/statement.png")
+# Show it.
+#   Why: spot the two ₹1,200 PowerCo payments yourself, then check whether the model does.
 display(Image(path))'''),
-    code('''req = providers.Request(user="Here's my statement. Was I charged twice? Can you refund the duplicate?",
+    code('''# Build the request: Asha's message, PowerCo's instructions, the statement image and the duplicate-payments article.
+#   Why: this is what really arrives: words plus a screenshot, to be answered from PowerCo's own policy.
+req = providers.Request(user="Here's my statement. Was I charged twice? Can you refund the duplicate?",
                         system=presets.POWERCO_SYSTEM, image=path,
                         documents=[("duplicate-payments", presets.ARTICLES["duplicate-payments"])])
+# Try a model that reads images (Haiku) and one that doesn't (the small open model).
+#   Why: it shows that "reads images" is a hard requirement for this job, not a nice-to-have.
 for m in ["haiku", "open"]:
+    # Send the request.
+    #   Why: the same request to both, so the only difference is the model.
     r = providers.run(m, req)
+    # Print the model's name, whether it reads images, and how many tokens went in.
+    #   Why: the image is counted as tokens too, so it shows up on the bill.
     print(f"--- {models.get(m).label} (images: {'yes' if models.get(m).images else 'no'}) · {r.input_tokens} tokens in")
+    # Print the answer.
+    #   Why: read whether it actually used the statement, or answered without it.
     print(r.text)
+    # Print the notes on how the request was handled.
+    #   Why: a model that couldn't use the image still answers confidently; the notes are how you find out.
     print("Notes:", "; ".join(r.notes), "\\n")'''),
     md("""
 An image is turned into tokens too: a screenshot costs roughly as much as a few hundred to a couple of thousand
@@ -348,11 +536,23 @@ models you can afford to run are usually weaker.
 
 Optional: load the small open model (Qwen2.5 0.5B; Colab: **Runtime → Change runtime type → T4 GPU**).
 """),
-    code('''LOAD_OPEN_MODEL = False       # True to download (about 1 GB) and run it for real
+    code('''# The switch: download and run the small open model for real?
+#   Why: it's off by default because it needs a GPU and a 1 GB download.
+LOAD_OPEN_MODEL = False       # True to download (about 1 GB) and run it for real
+# If the switch is on, load the model and test it.
+#   Why: running your own model is the "own" side of rent-or-own; this shows it working.
 if LOAD_OPEN_MODEL:
+    # Download and start the open model, and print what was loaded.
+    #   Why: confirms it's really running here, on your own machine, before you read its score.
     print(providers.load_open_model())
+    # Ask it the same 69 questions.
+    #   Why: the same test as the rented models, so the comparison is fair.
     rep = evals.run_set("open", system=presets.POWERCO_SYSTEM)
+    # Print its score.
+    #   Why: compare it with the rented models' scores in Part B.
     print(f"Open model on the test set: {rep['accuracy']:.0%} correct")
+# Print what is answering now: real models, the open model, or the offline demo.
+#   Why: always know what produced the numbers you're looking at.
 print(providers.mode())'''),
     md("""
 When is running your own cheaper? A rented GPU costs the same per hour whether it answers 10 questions or
@@ -361,15 +561,32 @@ When is running your own cheaper? A rented GPU costs the same per hour whether i
 **✏️ Exercise 3.** Write `breakeven(api_cost_per_request, gpu_cost_per_hour, hours_per_day=24)`: requests a day
 above which the GPU is cheaper (a GPU day's cost divided by the cost of one API request).
 """),
-    code('''def breakeven(api_cost_per_request, gpu_cost_per_hour, hours_per_day=24):
+    code('''# Define the break-even: requests a day above which renting a GPU is cheaper than paying per request.
+#   Why: a GPU costs the same per hour whether busy or idle, while an API costs per request, so volume decides.
+def breakeven(api_cost_per_request, gpu_cost_per_hour, hours_per_day=24):
+    # A GPU day's cost divided by one API request's cost.
+    #   Why: below this many requests a day, the API is cheaper; above it, the GPU (before staff and upkeep).
     return gpu_cost_per_hour * hours_per_day / api_cost_per_request''',
-         '''def breakeven(api_cost_per_request, gpu_cost_per_hour, hours_per_day=24):
+         '''# Define the break-even: requests a day above which renting a GPU is cheaper than paying per request.
+#   Why: a GPU costs the same per hour whether busy or idle, while an API costs per request, so volume decides.
+def breakeven(api_cost_per_request, gpu_cost_per_hour, hours_per_day=24):
     # TODO: the GPU's cost for a day, divided by one API request's cost
+    #   Why: this one number tells the business at what daily volume owning starts to pay.
     raise NotImplementedError'''),
-    code('''breakeven = checks.check_breakeven(breakeven)
+    code('''# Wrap your function in the checker.
+#   Why: a wrong break-even could push the business into buying GPUs it doesn't need.
+breakeven = checks.check_breakeven(breakeven)
+# A typical rental price for a mid-range GPU, in dollars an hour.
+#   Why: it's an assumption. Put in a real quote, because the answer moves with it.
 gpu_per_hour = 1.20          # a rented mid-range GPU, roughly; check current prices
+# Work out the break-even against each Claude model.
+#   Why: against a cheap model, owning almost never pays; against an expensive one, it can.
 for m in ["haiku", "sonnet", "opus"]:
+    # Price one typical support ticket: 400 tokens in, 120 tokens out.
+    #   Why: the API side of the comparison is the cost of one ticket.
     per_request = models.get(m).price(400, 120)
+    # Print the cost per ticket and the daily ticket volume above which the GPU is cheaper.
+    #   Why: compare that number with PowerCo's real daily volume to decide whether to rent or own.
     print(f"{models.get(m).label:40} ${per_request:.5f}/ticket -> the GPU wins above "
           f"{breakeven(per_request, gpu_per_hour):,.0f} tickets a day")'''),
     md("""
@@ -379,7 +596,9 @@ the building, no dependence on one provider, or customising the model (Lab 7).
 
 ### Free ways to experiment (22)
 """),
-    code('''pd.DataFrame(choose.FREE_OPTIONS, columns=["Option", "Cost", "Catch"])'''),
+    code('''# Show the free ways to try models: what each costs, and the catch.
+#   Why: free tiers are fine for learning, but their terms (training on your data, low limits) rule out customer data.
+pd.DataFrame(choose.FREE_OPTIONS, columns=["Option", "Cost", "Catch"])'''),
     md("""
 Free tiers are for learning and prototypes. Before sending real customer messages, read the terms: some free
 tiers may use your prompts to train models, and rate limits are low.
@@ -389,12 +608,24 @@ tiers may use your prompts to train models, and rate limits are low.
 
 ### Break it: choosing by price alone
 """),
-    code('''cheapest = shortlist(needs_images=True)[0]
+    code('''# Take the cheapest model that reads images, chosen on price alone.
+#   Why: this is the tempting shortcut: the lowest price that meets the requirements, with no test.
+cheapest = shortlist(needs_images=True)[0]
+# Find its report card from Part B, if it was tested.
+#   Why: we need its real score to see what the shortcut would cost.
 by_price = next(r for r in reports if r["model"] == cheapest) if any(r["model"] == cheapest for r in reports) else None
+# Print its name.
+#   Why: this is the model a price-only decision would have picked.
 print("Cheapest model that reads images:", models.get(cheapest).label)
+# If it was tested, show how it did.
+#   Why: no test result means no evidence either way.
 if by_price:
+    # Print its score and how many hard questions it got right.
+    #   Why: hard questions (refunds, money, deadlines) are where cheap models slip, and they cost the most.
     print(f"Its test score: {by_price['accuracy']:.0%}. Hard questions right: "
           f"{sum(x['correct'] for x in by_price['rows'] if x['hard'])}/{sum(x['hard'] for x in by_price['rows'])}")
+# Print the cheapest model that actually passes a 75% mark.
+#   Why: price alone against price after a test. The tested pick is the one you can defend to the business.
 print("Cheapest that PASSES 75%:", (lambda p: models.get(p).label if p else "none")(cheapest_that_passes(reports, 0.75)))'''),
     # ---------------------------------------------------------------- F
     md("""
@@ -408,15 +639,31 @@ print("Cheapest that PASSES 75%:", (lambda p: models.get(p).label if p else "non
 `docs/guides/lab01_for_managers.md` is a 15-minute guide for colleagues who don't code.
 """),
     md("## Quick check\n\nThree questions on this lab. Type your letters in the second cell; answers are explained there."),
-    code('''from llmlab import quiz
+    code('''# Load the quiz.
+#   Why: three quick questions show whether the main ideas stuck.
+from llmlab import quiz
+# Show Lab 1's three questions.
+#   Why: answer them before reading on; recalling is what makes it stick.
 quiz.show(1)'''),
-    code('''quiz.check(1, quiz.answers(1))''',
-         '''quiz.check(1, "")      # your answers, e.g. "b a c"'''),
-    code('''from llmlab import providers
+    code('''# Check the answers (here, the right ones) and read why each is right.
+#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
+quiz.check(1, quiz.answers(1))''',
+         '''# Check your answers and read why each is right.
+#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
+quiz.check(1, "")      # your answers, e.g. "b a c"'''),
+    code('''# Load the model-calling helpers again.
+#   Why: so this cell also works if you run it on its own.
+from llmlab import providers
+# Print what this notebook has spent on real API calls.
+#   Why: know what your experiments cost. A session budget also stops calls before they get expensive.
 print(providers.spend_summary())      # what this notebook has cost so far'''),
-    code('''from llmlab.playground import launch
+    code('''# Load the playground: an app that does what this notebook did, with buttons instead of code.
+#   Why: colleagues who don't code can try the models and the test themselves.
+from llmlab.playground import launch
+# Start it.
+#   Why: share the link with your manager and agree the model choice together.
 app = launch()          # in Colab: a public link; elsewhere http://127.0.0.1:7860
-# app.close()'''),
+# To stop the app when you're done, run: app.close()'''),
     md("""
 ## Reflect
 
