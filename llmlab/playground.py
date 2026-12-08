@@ -509,7 +509,8 @@ def launch(share: bool | None = None, port: int | None = None, password: str | N
     if share is None:
         share = "google.colab" in sys.modules
     auth = ("learner", password) if password else None
-    demo.launch(share=share, server_port=port, auth=auth, prevent_thread_lock=True, css=CSS,
+    from .guide import HEAD
+    demo.launch(share=share, server_port=port, auth=auth, prevent_thread_lock=True, css=CSS, head=HEAD,
                 theme=gr.themes.Soft(), quiet=True, **kw)
     if not share:
         print(f"Playground running at http://127.0.0.1:{port or os.environ.get('GRADIO_SERVER_PORT', 7860)}")

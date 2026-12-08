@@ -108,3 +108,12 @@ def test_playground_builds_and_runs():
                                                         ["haiku", "open"], "Engineer view")
     assert "NO: too long" in price["Fits?"].tolist()                 # the open model's 32K window
     assert "higher price" in " ".join(price["Note"].tolist())        # Haiku's over-100K price
+
+
+def test_guide_bridge_is_safe():
+    """The missions bridge answers only the site and localhost, and never reads password boxes (API keys)."""
+    from llmlab import guide
+    assert "aibuilderlabs\\.in" in guide.BRIDGE_JS and "localhost" in guide.BRIDGE_JS
+    assert "OK.test(e.origin)" in guide.BRIDGE_JS
+    assert "input:not([type=password])" in guide.BRIDGE_JS and "type === 'password'" in guide.BRIDGE_JS
+    assert guide.HEAD.startswith("<style>") and "<script>" in guide.HEAD
