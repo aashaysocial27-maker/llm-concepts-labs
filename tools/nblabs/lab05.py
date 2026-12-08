@@ -29,19 +29,15 @@ Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a h
 """),
     md("## Setup"),
     code(SETUP),
-    code('''# Load numpy for maths on lists of numbers, and pandas for tables.
-#   Why: choosing the next token is arithmetic on scores, best compared as tables.
-import numpy as np, pandas as pd
-# Load the course helpers: sampling tools, model calls, model cards, preset text, keys and checks.
-#   Why: they let you see how a model picks each word, without building one.
+    code('''import numpy as np, pandas as pd
+# What: Load numpy for maths on lists of numbers, and pandas for tables. Why: choosing the next token is arithmetic on scores, best compared as tables.
 from llmlab import sampling, providers, models, presets, keys, checks
+# What: Load the course helpers: sampling tools, model calls, model cards, preset text, keys and checks. Why: they let you see how a model picks each word, without building one.
 
-# The switch: use the real small open model's scores?
-#   Why: off by default because it needs a GPU; a toy model stands in without it.
 LOAD_OPEN_MODEL = False      # True (GPU recommended) to use the open model's real next-token scores
-# If the switch is on, load the open model and print what loaded.
-#   Why: real next-token scores show the same effects as the toy, from a real model.
+# What: The switch: use the real small open model's scores? Why: off by default because it needs a GPU; a toy model stands in without it.
 if LOAD_OPEN_MODEL:
+    # What: If the switch is on, load the open model and print what loaded. Why: real next-token scores show the same effects as the toy, from a real model.
     print(providers.load_open_model())'''),
     # ---------------------------------------------------------------- A
     md(f"""
@@ -52,18 +48,14 @@ if LOAD_OPEN_MODEL:
 After reading the text so far, the model gives every token in its vocabulary a score (a **logit**). Here are
 the top candidates after a sentence from PowerCo's refund policy:
 """),
-    code('''# The text so far.
-#   Why: the model scores every possible next token given what's already written.
-text = "Your bill is"
-# Get the 10 likeliest next tokens and their scores (logits), and where they came from.
-#   Why: these scores are what temperature and top-p work on.
+    code('''text = "Your bill is"
+# What: The text so far. Why: the model scores every possible next token given what's already written.
 cands, logits, source = sampling.next_logits(text, k=10)
-# Say which model gave the scores.
-#   Why: always know whether you're looking at a real model or a toy.
+# What: Get the 10 likeliest next tokens and their scores (logits), and where they came from. Why: these scores are what temperature and top-p work on.
 print(f"Next-token scores from {source}:")
-# Show the candidates and their scores.
-#   Why: the starting point before any setting changes them.
-pd.DataFrame({"Candidate": cands, "Score (logit)": np.round(logits, 2)})'''),
+# What: Say which model gave the scores. Why: always know whether you're looking at a real model or a toy.
+pd.DataFrame({"Candidate": cands, "Score (logit)": np.round(logits, 2)})
+# What: Show the candidates and their scores. Why: the starting point before any setting changes them.'''),
     md("""
 Scores become probabilities with a **softmax**. **Temperature** divides the scores first:
 - **below 1** sharpens: the top token gets even more likely (steady, repetitive),
@@ -73,64 +65,43 @@ Scores become probabilities with a **softmax**. **Temperature** divides the scor
 **✏️ Exercise 1.** Write `apply_temperature(logits, T)`: `softmax(logits / T)`; for `T == 0`, probability 1 on
 the highest score and 0 elsewhere. (Subtract the max before `np.exp`, so big scores don't overflow.)
 """),
-    code('''# Define temperature: turn scores into chances, sharper or flatter.
-#   Why: it's the setting that decides how steady or varied answers are, which matters for policy answers.
-def apply_temperature(logits, T):
-    # Make sure the scores are a numpy array of decimals.
-    #   Why: so the maths below works on any list.
+    code('''def apply_temperature(logits, T):
+    # What: Define temperature: turn scores into chances, sharper or flatter. Why: it's the setting that decides how steady or varied answers are, which matters for policy answers.
     logits = np.asarray(logits, dtype=float)
-    # Temperature 0 or below means: always pick the top token.
-    #   Why: the most repeatable setting, used when every customer should get the same answer.
+    # What: Make sure the scores are a numpy array of decimals. Why: so the maths below works on any list.
     if T <= 0:
-        # Start with zero chance for every token.
-        #   Why: only one will get any.
-        p = np.zeros_like(logits)
-        # Give the top-scoring token all the chance.
-        #   Why: no randomness at all.
-        p[np.argmax(logits)] = 1.0
-        # Return those chances.
-        #   Why: done for this case.
-        return p
-    # Otherwise divide the scores by the temperature.
-    #   Why: below 1 spreads them apart (steadier); above 1 squeezes them together (more varied).
+        # What: Temperature 0 or below means: always pick the top token. Why: the most repeatable setting, used when every customer should get the same answer.
+        p = np.zeros_like(logits)   # What: Start with zero chance for every token. Why: only one will get any.
+        p[np.argmax(logits)] = 1.0   # What: Give the top-scoring token all the chance. Why: no randomness at all.
+        return p   # What: Return those chances. Why: done for this case.
     z = logits / T
-    # Raise e to each score, after subtracting the largest.
-    #   Why: subtracting the largest avoids numbers too big for the computer, without changing the result.
+    # What: Otherwise divide the scores by the temperature. Why: below 1 spreads them apart (steadier); above 1 squeezes them together (more varied).
     e = np.exp(z - z.max())
-    # Divide by the total so the chances add up to 1 (a softmax).
-    #   Why: chances must add to 100% before one can be picked.
-    return e / e.sum()''',
-         '''# Define temperature: turn scores into chances, sharper or flatter.
-#   Why: it's the setting that decides how steady or varied answers are, which matters for policy answers.
-def apply_temperature(logits, T):
-    # Make sure the scores are a numpy array of decimals.
-    #   Why: so the maths below works on any list.
+    # What: Raise e to each score, after subtracting the largest. Why: subtracting the largest avoids numbers too big for the computer, without changing the result.
+    return e / e.sum()
+    # What: Divide by the total so the chances add up to 1 (a softmax). Why: chances must add to 100% before one can be picked.''',
+         '''def apply_temperature(logits, T):
+    # What: Define temperature: turn scores into chances, sharper or flatter. Why: it's the setting that decides how steady or varied answers are, which matters for policy answers.
     logits = np.asarray(logits, dtype=float)
+    # What: Make sure the scores are a numpy array of decimals. Why: so the maths below works on any list.
     # TODO: T <= 0 -> all probability on np.argmax(logits)
     # TODO: otherwise softmax(logits / T)  (subtract the max before np.exp)
     #   Why: low temperature keeps policy answers consistent; high temperature adds variety and risk.
     raise NotImplementedError'''),
-    code('''# Check your function.
-#   Why: the table below depends on it.
-apply_temperature = checks.check_temperature(apply_temperature)
-# Start a table with the candidate tokens.
-#   Why: one column per temperature will go next to them.
+    code('''apply_temperature = checks.check_temperature(apply_temperature)
+# What: Check your function. Why: the table below depends on it.
 table = {"Candidate": cands}
-# Try four temperatures, from 0 to 2.
-#   Why: see the chances move from certain to spread out.
+# What: Start a table with the candidate tokens. Why: one column per temperature will go next to them.
 for T in [0, 0.3, 1.0, 2.0]:
-    # Work out the chances at this temperature.
-    #   Why: same scores, only the setting changes.
+    # What: Try four temperatures, from 0 to 2. Why: see the chances move from certain to spread out.
     p = apply_temperature(logits, T)
-    # Add them to the table as percentages.
-    #   Why: percentages are easy to compare.
+    # What: Work out the chances at this temperature. Why: same scores, only the setting changes.
     table[f"T={T}"] = [f"{x:.0%}" for x in p]
-    # Print how uncertain the choice is, in bits.
-    #   Why: one number for how predictable the next word is.
+    # What: Add them to the table as percentages. Why: percentages are easy to compare.
     print(f"T={T}: uncertainty {sampling.entropy_bits(p):.2f} bits")
-# Show the table.
-#   Why: temperature doesn't add knowledge; it only changes how far down the list the model will go.
-pd.DataFrame(table)'''),
+    # What: Print how uncertain the choice is, in bits. Why: one number for how predictable the next word is.
+pd.DataFrame(table)
+# What: Show the table. Why: temperature doesn't add knowledge; it only changes how far down the list the model will go.'''),
     md("""
 > **Takeaway (5), part 1:** temperature doesn't make a model smarter or more creative. It only changes how far
 > down its own list of guesses it is willing to go.
@@ -148,74 +119,48 @@ among them.
 **✏️ Exercise 2.** Write `top_p_filter(probs, p)`: sort high to low; keep tokens until the running total
 reaches `p` (always keep at least one); set the rest to 0 and renormalise so the kept ones sum to 1.
 """),
-    code('''# Define top-p: keep only the likeliest tokens that together reach a share p, and drop the rest.
-#   Why: it cuts off absurd words that high temperature would otherwise let in.
-def top_p_filter(probs, p):
-    # Make sure the chances are a numpy array.
-    #   Why: so the maths works on any list.
+    code('''def top_p_filter(probs, p):
+    # What: Define top-p: keep only the likeliest tokens that together reach a share p, and drop the rest. Why: it cuts off absurd words that high temperature would otherwise let in.
     probs = np.asarray(probs, dtype=float)
-    # Put the tokens in order, most likely first.
-    #   Why: top-p keeps from the top down.
+    # What: Make sure the chances are a numpy array. Why: so the maths works on any list.
     order = np.argsort(-probs, kind="stable")
-    # Add up the chances in that order.
-    #   Why: the running total says when we've reached p.
+    # What: Put the tokens in order, most likely first. Why: top-p keeps from the top down.
     cum = np.cumsum(probs[order])
-    # Count how many tokens it takes to reach p, at least one.
-    #   Why: these are the only ones allowed.
+    # What: Add up the chances in that order. Why: the running total says when we've reached p.
     n = int(np.searchsorted(cum, p - 1e-12) + 1)
-    # Start with zero chance for every token.
-    #   Why: dropped tokens stay at zero.
-    out = np.zeros_like(probs)
-    # Copy back the chances of the tokens we keep.
-    #   Why: they keep their relative chances.
+    # What: Count how many tokens it takes to reach p, at least one. Why: these are the only ones allowed.
+    out = np.zeros_like(probs)   # What: Start with zero chance for every token. Why: dropped tokens stay at zero.
     out[order[:n]] = probs[order[:n]]
-    # Divide by the total so the kept chances add up to 1.
-    #   Why: chances must add to 100% before one is picked.
-    return out / out.sum()''',
-         '''# Define top-p: keep only the likeliest tokens that together reach a share p, and drop the rest.
-#   Why: it cuts off absurd words that high temperature would otherwise let in.
-def top_p_filter(probs, p):
-    # Make sure the chances are a numpy array.
-    #   Why: so the maths works on any list.
+    # What: Copy back the chances of the tokens we keep. Why: they keep their relative chances.
+    return out / out.sum()
+    # What: Divide by the total so the kept chances add up to 1. Why: chances must add to 100% before one is picked.''',
+         '''def top_p_filter(probs, p):
+    # What: Define top-p: keep only the likeliest tokens that together reach a share p, and drop the rest. Why: it cuts off absurd words that high temperature would otherwise let in.
     probs = np.asarray(probs, dtype=float)
-    # Put the tokens in order, most likely first.
-    #   Why: top-p keeps from the top down.
+    # What: Make sure the chances are a numpy array. Why: so the maths works on any list.
     order = np.argsort(-probs, kind="stable")     # indexes, most likely first
+    # What: Put the tokens in order, most likely first. Why: top-p keeps from the top down.
     # TODO: running total np.cumsum(probs[order]); keep the first n that reach p (n >= 1)
     #   Why: cutting the unlikely tail lets you add variety without nonsense in a customer reply.
     # TODO: zero the others and divide by the sum
     raise NotImplementedError'''),
-    code('''# Check your function.
-#   Why: the counts below depend on it.
-top_p_filter = checks.check_top_p(top_p_filter)
-# Get the chances at a high temperature, 1.5.
-#   Why: where the long tail of odd words becomes a real risk.
+    code('''top_p_filter = checks.check_top_p(top_p_filter)   # What: Check your function. Why: the counts below depend on it.
 p = apply_temperature(logits, 1.5)
-# Try three top-p values: keep everything, 90%, and 50%.
-#   Why: see how many candidates survive each cut.
+# What: Get the chances at a high temperature, 1.5. Why: where the long tail of odd words becomes a real risk.
 for top_p in [1.0, 0.9, 0.5]:
-    # Apply the cut.
-    #   Why: same chances, different cut.
-    kept = top_p_filter(p, top_p)
-    # Print how many candidates can still be picked.
-    #   Why: fewer candidates means fewer strange words in the answer.
-    print(f"top-p {top_p}: {int((kept > 0).sum())} of {len(p)} candidates can be picked")'''),
+    # What: Try three top-p values: keep everything, 90%, and 50%. Why: see how many candidates survive each cut.
+    kept = top_p_filter(p, top_p)   # What: Apply the cut. Why: same chances, different cut.
+    print(f"top-p {top_p}: {int((kept > 0).sum())} of {len(p)} candidates can be picked")
+    # What: Print how many candidates can still be picked. Why: fewer candidates means fewer strange words in the answer.'''),
     md("Now let the toy model write. Five runs each, different random seeds:"),
-    code('''# Try four settings, from fully steady to very varied, and very varied with a cut.
-#   Why: see what each does to real text.
-for T, top_p in [(0, 1.0), (0.7, 1.0), (1.5, 1.0), (1.5, 0.5)]:
-    # Let the toy model write 8 words, five times, with different random seeds.
-    #   Why: repeated runs show how much answers change.
+    code('''for T, top_p in [(0, 1.0), (0.7, 1.0), (1.5, 1.0), (1.5, 0.5)]:
+    # What: Try four settings, from fully steady to very varied, and very varied with a cut. Why: see what each does to real text.
     runs = [sampling.generate("A refund", n_words=8, temperature=T, top_p=top_p, seed=s) for s in range(5)]
-    # Print the setting and how many of the five runs differ.
-    #   Why: for support answers you usually want them nearly all the same.
+    # What: Let the toy model write 8 words, five times, with different random seeds. Why: repeated runs show how much answers change.
     print(f"\\nT={T}, top-p={top_p}: {sampling.distinct(runs):.0%} different")
-    # Show the first three runs.
-    #   Why: read the variety yourself.
-    for r in runs[:3]:
-        # Print one run.
-        #   Why: see whether it still makes sense.
-        print("   ", r)'''),
+    # What: Print the setting and how many of the five runs differ. Why: for support answers you usually want them nearly all the same.
+    for r in runs[:3]:   # What: Show the first three runs. Why: read the variety yourself.
+        print("   ", r)   # What: Print one run. Why: see whether it still makes sense.'''),
     md("""
 ### On real models
 
@@ -225,23 +170,17 @@ Settings differ by company, and this lab handles it for you:
 - **OpenAI's reasoning models** may reject temperature; the request is retried without it, with a note.
 - **Gemini** and the **open model** accept both.
 """),
-    code('''# Make sure there's a key for Gemini Flash, or the offline demo stands in.
-#   Why: compare how real models from different companies respond to temperature.
-keys.need("gemini-flash")
-# Try the open model, Gemini Flash and Claude Haiku.
-#   Why: each company handles these settings differently.
+    code('''keys.need("gemini-flash")
+# What: Make sure there's a key for Gemini Flash, or the offline demo stands in. Why: compare how real models from different companies respond to temperature.
 for m in ["open", "gemini-flash", "haiku"]:
-    # At a low and a high temperature.
-    #   Why: see whether the setting changes the answers.
-    for T in [0.2, 1.6]:
-        # Ask Asha's question three times with different seeds.
-        #   Why: repeated answers show how much they vary.
+    # What: Try the open model, Gemini Flash and Claude Haiku. Why: each company handles these settings differently.
+    for T in [0.2, 1.6]:   # What: At a low and a high temperature. Why: see whether the setting changes the answers.
         answers = [providers.run(m, providers.Request(user=presets.ASHA, system=presets.POWERCO_SYSTEM, temperature=T, seed=s,
                                                       documents=[("duplicate-payments", presets.ARTICLES["duplicate-payments"])])).text
                    for s in range(3)]
-        # Print how many of the three differ, and part of one answer.
-        #   Why: Claude 5.5 models ignore temperature; others vary more as it rises, which affects consistency.
-        print(f"{models.get(m).label:42} T={T}: {sampling.distinct(answers):.0%} different. e.g. {answers[-1][:90]}")'''),
+        # What: Ask Asha's question three times with different seeds. Why: repeated answers show how much they vary.
+        print(f"{models.get(m).label:42} T={T}: {sampling.distinct(answers):.0%} different. e.g. {answers[-1][:90]}")
+        # What: Print how many of the three differ, and part of one answer. Why: Claude 5.5 models ignore temperature; others vary more as it rises, which affects consistency.'''),
     md("""
 Claude's answers still vary a little between runs: it samples at its own setting, you just can't change it.
 
@@ -262,76 +201,54 @@ PowerCo wants every ticket sorted automatically: intent, urgency, whether a huma
 account ID. Code can only use that if the answer is **valid JSON with exactly the expected fields and values**.
 The rules are written as a **JSON schema**:
 """),
-    code('''# Load the tool that reads and writes JSON.
-#   Why: JSON is the format other software can read.
-import json
-# Print the ticket schema: the fields and allowed values every answer must have.
-#   Why: the ticket system only works if every answer has exactly this shape.
-print(json.dumps(sampling.TICKET_SCHEMA, indent=2))'''),
+    code('''import json   # What: Load the tool that reads and writes JSON. Why: JSON is the format other software can read.
+print(json.dumps(sampling.TICKET_SCHEMA, indent=2))
+# What: Print the ticket schema: the fields and allowed values every answer must have. Why: the ticket system only works if every answer has exactly this shape.'''),
     md("""
 **Way 1: ask in words.** "Reply in JSON with intent, urgency, ...". Models usually comply, but not always in
 exactly the shape you need: a code fence around it, a friendly sentence before it, `"High"` instead of
 `"high"`, a forgotten field. Run all 30 tickets:
 """),
-    code('''# Choose the model for this part.
-#   Why: we keep it fixed, so differences come from how we ask.
-MODEL = "haiku"          # any model; you'll be asked for a key
-# Make sure there's a key for it.
-#   Why: the provider bills per call; the key never appears in the notebook.
+    code('''MODEL = "haiku"          # any model; you'll be asked for a key
+# What: Choose the model for this part. Why: we keep it fixed, so differences come from how we ask.
 keys.need(MODEL)
-# Classify all 30 tickets, asking for JSON in words only.
-#   Why: the easy way most teams start with.
+# What: Make sure there's a key for it. Why: the provider bills per call; the key never appears in the notebook.
 words = sampling.extract(MODEL, use_schema=False)
-# Print how many replies are valid JSON, and how many match the schema.
-#   Why: an answer software can't read is a ticket that doesn't get routed.
+# What: Classify all 30 tickets, asking for JSON in words only. Why: the easy way most teams start with.
 print(f"json.loads works on {words['loads']:.0%} of replies; usable (valid against the schema): {words['valid']:.0%}")
-# Show up to 8 replies that failed, and why.
-#   Why: see the kinds of mistakes: extra text, wrong values, missing fields.
-pd.DataFrame([{k: r[k] for k in ("ticket", "reply", "problems")} for r in words["rows"] if not r["valid"]][:8])'''),
+# What: Print how many replies are valid JSON, and how many match the schema. Why: an answer software can't read is a ticket that doesn't get routed.
+pd.DataFrame([{k: r[k] for k in ("ticket", "reply", "problems")} for r in words["rows"] if not r["valid"]][:8])
+# What: Show up to 8 replies that failed, and why. Why: see the kinds of mistakes: extra text, wrong values, missing fields.'''),
     md("""
 Teams then write code to clean replies up.
 
 **✏️ Exercise 3.** Write `parse_json_reply(text)`: take the text from the first `{` to the last `}` and parse
 it with `json.loads`; return `None` if there's no `{`...`}` or it isn't valid JSON.
 """),
-    code('''# Define a clean-up: take the text from the first "{" to the last "}" and read it as JSON.
-#   Why: teams often add code like this to rescue messy replies.
-def parse_json_reply(text):
-    # Find the first "{" and the last "}".
-    #   Why: the JSON is usually between them, with chatter around it.
+    code('''def parse_json_reply(text):
+    # What: Define a clean-up: take the text from the first "{" to the last "}" and read it as JSON. Why: teams often add code like this to rescue messy replies.
     start, end = text.find("{"), text.rfind("}")
-    # If there's no pair, give up with None.
-    #   Why: better to say "couldn't read it" than to guess.
+    # What: Find the first "{" and the last "}". Why: the JSON is usually between them, with chatter around it.
     if start < 0 or end < start:
+        # What: If there's no pair, give up with None. Why: better to say "couldn't read it" than to guess.
         return None
-    # Try to read the part between them as JSON.
-    #   Why: it may still be broken inside.
-    try:
-        # Return what was read.
-        #   Why: a ticket the system can use.
-        return json.loads(text[start:end + 1])
+    try:   # What: Try to read the part between them as JSON. Why: it may still be broken inside.
+        return json.loads(text[start:end + 1])   # What: Return what was read. Why: a ticket the system can use.
     except ValueError:
-        # If it isn't valid JSON, return None.
-        #   Why: a clear failure is safer than a wrong ticket.
-        return None''',
-         '''# Define a clean-up: take the text from the first "{" to the last "}" and read it as JSON.
-#   Why: teams often add code like this to rescue messy replies.
-def parse_json_reply(text):
+        return None   # What: If it isn't valid JSON, return None. Why: a clear failure is safer than a wrong ticket.''',
+         '''def parse_json_reply(text):
+    # What: Define a clean-up: take the text from the first "{" to the last "}" and read it as JSON. Why: teams often add code like this to rescue messy replies.
     # TODO: find the first "{" and the last "}"; json.loads what's between them (inclusive); None on failure
     #   Why: clean-up code rescues the wrapping, but it can't fix a wrong value inside.
     raise NotImplementedError'''),
-    code('''# Check your function.
-#   Why: the clean-up is used on every reply below.
-parse_json_reply = checks.check_parse_json_reply(parse_json_reply)
-# Classify the tickets again, cleaning each reply.
-#   Why: measure what clean-up code actually rescues.
+    code('''parse_json_reply = checks.check_parse_json_reply(parse_json_reply)
+# What: Check your function. Why: the clean-up is used on every reply below.
 cleaned = sampling.extract(MODEL, use_schema=False, parse=parse_json_reply)
-# Print how many now parse, and how many match the schema.
-#   Why: parsing isn't enough; wrong values still break the ticket system.
+# What: Classify the tickets again, cleaning each reply. Why: measure what clean-up code actually rescues.
 print(f"After cleaning: {cleaned['parsed']:.0%} parse, but only {cleaned['valid']:.0%} are valid against the schema")
-# Show the replies that parse but still don't match the schema.
-#   Why: these are the ones clean-up can't fix.
-pd.DataFrame([{k: r[k] for k in ("ticket", "reply", "problems")} for r in cleaned["rows"] if r["parsed"] and not r["valid"]])'''),
+# What: Print how many now parse, and how many match the schema. Why: parsing isn't enough; wrong values still break the ticket system.
+pd.DataFrame([{k: r[k] for k in ("ticket", "reply", "problems")} for r in cleaned["rows"] if r["parsed"] and not r["valid"]])
+# What: Show the replies that parse but still don't match the schema. Why: these are the ones clean-up can't fix.'''),
     md("""
 Cleaning fixes the wrapping, not the content: a wrong value or a missing field still breaks the ticket system.
 
@@ -340,22 +257,16 @@ can only produce tokens that keep the answer valid (Lab 4's next-token choice, w
 Claude it's `output_config.format`; OpenAI calls it `response_format`; Gemini `response_json_schema`. This
 repo sends the right one for each.
 """),
-    code('''# Classify the tickets once more, sending the schema with the request (structured outputs).
-#   Why: the provider then only lets the model write answers that fit the schema.
-schema = sampling.extract(MODEL, use_schema=True)
-# Start an empty table.
-#   Why: one row per way of asking.
-rows = []
-# Compare the three ways: words, words plus clean-up, and the schema.
-#   Why: choose the way that works every time.
+    code('''schema = sampling.extract(MODEL, use_schema=True)
+# What: Classify the tickets once more, sending the schema with the request (structured outputs). Why: the provider then only lets the model write answers that fit the schema.
+rows = []   # What: Start an empty table. Why: one row per way of asking.
 for label, rep in [("Asked in words", words), ("Words + cleaning code", cleaned), ("Schema (structured outputs)", schema)]:
-    # Record valid shape, intent right, urgency right, and who answered.
-    #   Why: the schema fixes the shape; the content still has to be checked, as in Lab 1.
+    # What: Compare the three ways: words, words plus clean-up, and the schema. Why: choose the way that works every time.
     rows.append({"Way": label, "Valid against the schema": f"{rep['valid']:.0%}", "Intent right": f"{rep['intent']:.0%}",
                  "Urgency right": f"{rep['urgency']:.0%}", "Answered by": ", ".join(sorted({r["provider"] for r in rep["rows"]}))})
-# Show the table.
-#   Why: when code reads the answer, send a schema; then test the content separately.
-pd.DataFrame(rows)'''),
+    # What: Record valid shape, intent right, urgency right, and who answered. Why: the schema fixes the shape; the content still has to be checked, as in Lab 1.
+pd.DataFrame(rows)
+# What: Show the table. Why: when code reads the answer, send a schema; then test the content separately.'''),
     md("""
 A schema guarantees the **shape**, not the **truth**: every answer is valid JSON, but the intent can still be
 wrong. Check the content separately, as you did with the test set in Lab 1 (and, for facts, in Lab 6).
@@ -374,30 +285,20 @@ model. The **🆚 Compare A/B** presets *Temperature* and *Structured output* pu
 `docs/guides/lab05_for_managers.md` is a 15-minute guide for colleagues who don't code.
 """),
     md("## Quick check\n\nThree questions on this lab. Type your letters in the second cell; answers are explained there."),
-    code('''# Load the quiz.
-#   Why: three quick questions show whether the main ideas stuck.
-from llmlab import quiz
-# Show Lab 5's three questions.
-#   Why: answer them before reading on; recalling is what makes it stick.
-quiz.show(5)'''),
-    code('''# Check the answers (here, the right ones) and read why each is right.
-#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
-quiz.check(5, quiz.answers(5))''',
-         '''# Check your answers and read why each is right.
-#   Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.
-quiz.check(5, "")      # your answers, e.g. "b a c"'''),
-    code('''# Load the model-calling helpers again.
-#   Why: so this cell also works if you run it on its own.
-from llmlab import providers
-# Print what this notebook has spent on real API calls.
-#   Why: know what your experiments cost; a session budget also stops calls before they get expensive.
-print(providers.spend_summary())      # what this notebook has cost so far'''),
-    code('''# Load the playground: an app that does what this notebook did, with buttons instead of code.
-#   Why: colleagues who don't code can try temperature and JSON answers themselves.
-from llmlab.playground import launch
-# Start it.
-#   Why: share the link with your team, so a decision can be agreed together.
-app = launch()
+    code('''from llmlab import quiz   # What: Load the quiz. Why: three quick questions show whether the main ideas stuck.
+quiz.show(5)
+# What: Show Lab 5's three questions. Why: answer them before reading on; recalling is what makes it stick.'''),
+    code('''quiz.check(5, quiz.answers(5))
+# What: Check the answers (here, the right ones) and read why each is right. Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.''',
+         '''quiz.check(5, "")      # your answers, e.g. "b a c"
+# What: Check your answers and read why each is right. Why: the explanations show why each wrong option is tempting, which is where real decisions go wrong.'''),
+    code('''from llmlab import providers
+# What: Load the model-calling helpers again. Why: so this cell also works if you run it on its own.
+print(providers.spend_summary())      # what this notebook has cost so far
+# What: Print what this notebook has spent on real API calls. Why: know what your experiments cost; a session budget also stops calls before they get expensive.'''),
+    code('''from llmlab.playground import launch
+# What: Load the playground: an app that does what this notebook did, with buttons instead of code. Why: colleagues who don't code can try temperature and JSON answers themselves.
+app = launch()   # What: Start it. Why: share the link with your team, so a decision can be agreed together.
 # To stop the app when you're done, run: app.close()'''),
     md("""
 ## Reflect

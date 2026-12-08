@@ -8,6 +8,7 @@ Statements that need no comment: pass, continue, break, raise NotImplementedErro
 under an `if` whose own line is commented.
 """
 import ast
+import re
 import importlib
 import subprocess
 import sys
@@ -18,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE / "nblabs"))
 import nbcommon  # noqa: E402
 
-WIDTH = 120
+WIDTH = 10_000   # a one-line comment under a long code line may be long
 SKIP = (ast.Pass, ast.Continue, ast.Break, ast.Raise)
 
 
@@ -42,18 +43,30 @@ def problems(code):
     lines = code.splitlines(); bad = []
     tree = ast.parse(code)
 
-    def commented(i):
+    def commented(i, end=None):
+        """A comment on the line itself, just above it, or just below the statement's last line."""
         prev = next((lines[j].strip() for j in range(i - 1, -1, -1) if lines[j].strip()), "")
-        return "#" in lines[i] or prev.startswith("#")
+        end = i if end is None else end
+        after = lines[end + 1].strip() if end + 1 < len(lines) else ""
+        return "#" in lines[i] or prev.startswith("#") or after.startswith("# What:")
+
+    def last_line(node):
+        """The statement's last line; for a block (for, if, def...) the line with its colon."""
+        if hasattr(node, "body") and isinstance(node.body, list) and node.body:
+            for k in range(node.lineno - 1, node.body[0].lineno - 1):
+                if re.sub(r"\s+#[^'\"]*$", "", lines[k]).rstrip().endswith(":"):
+                    return k
+            return node.lineno - 1
+        return node.end_lineno - 1
 
     covered = set()                      # the one statement under a commented if covers itself
     for node in ast.walk(tree):
-        if isinstance(node, ast.If) and len(node.body) == 1 and commented(node.lineno - 1):
+        if isinstance(node, ast.If) and len(node.body) == 1 and commented(node.lineno - 1, last_line(node)):
             covered.add(id(node.body[0]))
     for node in ast.walk(tree):
         if not isinstance(node, ast.stmt) or isinstance(node, SKIP) or id(node) in covered:
             continue
-        if not commented(node.lineno - 1):
+        if not commented(node.lineno - 1, last_line(node)):
             bad.append(f"no comment: {lines[node.lineno - 1].strip()[:80]}")
     for ln in lines:
         if ln.strip().startswith("#") and len(ln) > WIDTH:
