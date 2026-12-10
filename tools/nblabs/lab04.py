@@ -1,5 +1,5 @@
-"""Lab 4 · The model reads it: transformer (2), self-attention (3), KV cache (17), prompt caching (10),
-cache-friendly order (11)."""
+"""Lab 4 · The model reads it: transformer (14), self-attention (15), KV cache (16), prompt caching (17),
+cache-friendly order (18)."""
 from nbcommon import SETUP, code, colab_badge, concept_header, concept_tag, md
 
 NAME = "04_model_reads_it"
@@ -21,9 +21,9 @@ explain three things you pay for: why long prompts are slow, why writing gets sl
     md("""
 | Part | You do | Concept | Time |
 |---|---|---|---|
-| A | See a transformer write one token at a time | 2 Transformer | 10 min |
-| B | Write self-attention in numpy; see what Asha's words look at | 3 Self-attention | 25 min |
-| C | Generate with and without the KV cache; size the cache | 17 KV cache | 15 min |
+| A | See a transformer write one token at a time | 14 Transformer | 10 min |
+| B | Write self-attention in numpy; see what Asha's words look at | 15 Self-attention | 25 min |
+| C | Generate with and without the KV cache; size the cache | 16 KV cache | 15 min |
 | D | Cache the prompt start; order the prompt so the cache hits | 10, 11 | 25 min |
 | E | The same in the playground | all five | 5 min |
 
@@ -48,7 +48,7 @@ if LOAD_OPEN_MODEL:
     md(f"""
 ## Part A · One token at a time
 
-{concept_tag(2)}
+{concept_tag(14)}
 
 A **transformer** is a stack of identical layers. Each layer lets every token look at the earlier tokens
 (**attention**, Part B) and then think about what it saw (a small neural network). After the last layer, the
@@ -72,14 +72,14 @@ Two facts follow from "one token at a time", and you will price both:
 - **Reading** the prompt can be done for all tokens at once (fast, in parallel).
 - **Writing** is one token after another. Output is slower than input, and (Lab 3) costs about 5× as much.
 
-> **Takeaway (2):** a transformer reads all the tokens it has, scores every possible next token, picks one,
+> **Takeaway (14):** a transformer reads all the tokens it has, scores every possible next token, picks one,
 > and repeats. Everything else in this lab is about not doing that work twice.
 """),
     # ---------------------------------------------------------------- B
     md(f"""
 ## Part B · Attention: which earlier words matter?
 
-{concept_tag(3)}
+{concept_tag(15)}
 
 In each layer, each token asks a question (its **query**), every earlier token offers a label (its **key**),
 and the match decides how much of that token's content (its **value**) to take. In numbers:
@@ -145,14 +145,14 @@ Every token attends to every earlier token, so the work grows with the **square*
 twice as long takes about four times the attention work. That is one reason long prompts are slow, and why
 "just send everything" (Lab 3) costs time as well as money.
 
-> **Takeaway (3):** attention lets each token pull in what it needs from earlier tokens. It's what makes
+> **Takeaway (15):** attention lets each token pull in what it needs from earlier tokens. It's what makes
 > models understand context, and its cost grows quickly with length.
 """),
     # ---------------------------------------------------------------- C
     md(f"""
 ## Part C · The KV cache: don't re-read what you've read
 
-{concept_tag(17)}
+{concept_tag(16)}
 
 To write token 101, the model needs every earlier token's key and value, in every layer. Those don't change
 once computed. The **KV cache** keeps them, so each step only computes the new token. Same answer, less work.
@@ -214,14 +214,14 @@ answered at once. That memory, not compute, often limits how many customers one 
 Every API model already uses a KV cache inside each answer: you don't switch it on. It explains why answers
 stream token by token at a steady speed, and why long conversations need big GPUs.
 
-> **Takeaway (17):** inside one answer, the model keeps earlier tokens' keys and values instead of recomputing
+> **Takeaway (16):** inside one answer, the model keeps earlier tokens' keys and values instead of recomputing
 > them. Less work, more memory.
 """),
     # ---------------------------------------------------------------- D
     md(f"""
 ## Part D · Prompt caching: re-use the start, across requests
 
-{concept_tag(10, 11)}
+{concept_tag(17, 18)}
 
 The KV cache lives inside one answer. **Prompt caching** keeps the work on a prompt's *start* between requests.
 If PowerCo sends the same system prompt and help articles with every question, the provider can store their
@@ -304,7 +304,7 @@ entry nobody reads. Personal details belong at the end, next to the message.
 **Break it yourself:** change `gap_s` to 400 (one question every 6–7 minutes). What happens to the hit rate,
 and why?
 
-> **Takeaway (10, 11):** a repeated prompt start can be read at about a tenth of the price. Put what never
+> **Takeaway (17, 18):** a repeated prompt start can be read at about a tenth of the price. Put what never
 > changes first and what changes last, keep the start byte-for-byte identical, and check the cached-token count
 > in the usage numbers, because a broken cache fails silently.
 """),

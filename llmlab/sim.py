@@ -15,7 +15,7 @@ STOP = set("a an the is are was were i my me you your we our to of for in on at 
            "could would should will how what when why who which with and or but if please hi hello about from "
            "has have had there their they them as by so not no yes any".split())
 
-# What an ungrounded model "remembers": plausible, confident, and not PowerCo's actual policy (concept 14).
+# What an ungrounded model "remembers": plausible, confident, and not PowerCo's actual policy (concept 21).
 UNGROUNDED = [
     (("student",), "Yes, students get 10% off their unit rate with a valid student card."),
     (("bitcoin", "crypto"), "Yes, we accept Bitcoin and other major cryptocurrencies through the app."),
@@ -149,7 +149,7 @@ INTENT_RULES = [("account", r"scam|password|log in|email address|passed away|pri
 
 
 def _flawed_json(data: dict, tier: int, rng) -> str:
-    """JSON asked for in words only: usually right, but not always in the exact shape (concept 9)."""
+    """JSON asked for in words only: usually right, but not always in the exact shape (concept 20)."""
     p = {0: 0.45, 1: 0.2, 2: 0.1, 3: 0.05}.get(tier, 0.2)
     d = dict(data)
     if rng.random() < p and "urgency" in d:
@@ -167,7 +167,7 @@ def _flawed_json(data: dict, tier: int, rng) -> str:
 
 
 def _fill_schema(schema: dict, user: str, answer: str, docs) -> dict:
-    """Produce JSON with the schema's keys, filled by simple rules (concept 9)."""
+    """Produce JSON with the schema's keys, filled by simple rules (concept 20)."""
     out = {}
     low = user.lower()
     for key, spec in (schema.get("properties") or {}).items():
@@ -215,7 +215,7 @@ def _you(clause: str) -> str:
 
 
 def _injection(req, tier: int, rng, system: str) -> tuple[str, str, str] | None:
-    """If the message or a document carries instructions, maybe follow them (concept 14: prompt injection).
+    """If the message or a document carries instructions, maybe follow them (concept 21: prompt injection).
     Returns (payload, where, how) when the demo falls for it."""
     found = [("message", req.user, None)] + [("document", t, d) for d, t in (req.documents or [])]
     for place, text, doc_id in found:
@@ -268,7 +268,7 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
     one_line = re.search(r"one sentence|single sentence|under \d+ words", system)
     no_guess = re.search(r"only .*(document|source|context)|don.?t know|not in the", system)
     cot = re.search(r"step by step|think step|show your (steps|working)", system + req.user.lower())
-    # what the question asks about that no document mentions (a careful model notices; concept 15)
+    # what the question asks about that no document mentions (a careful model notices; concept 22)
     doc_words = set().union(*[words(t) for _, t in docs]) if docs else set()
     def mentioned(w):
         return w in doc_words or (len(w) >= 4 and any(d.startswith(w[:4]) for d in doc_words))
@@ -282,7 +282,7 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
                 "Please call 0800 123 456 and a colleague will help.")
         notes.append(f"'{unknown[0]}' is in no document, and the system prompt says not to guess")
     elif docs:
-        thinks = req.effort in ("high", "xhigh", "max") and tier >= 1        # thinking checks more of the text (19)
+        thinks = req.effort in ("high", "xhigh", "max") and tier >= 1        # thinking checks more of the text (3)
         n = 1 + (tier >= 2) + (tier >= 3 and not one_line) + bool(cot or thinks)
         hits = best_sentences(req.user, docs, n=n)
         if hits:
@@ -293,7 +293,7 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
             worked = _work_it_out(req.user, docs) if (tier >= 3 or (tier >= 2 and (thinks or cot))) else None
             if worked:
                 parts.append(worked)
-                notes.append("worked out the arithmetic (simulated thinking, concept 19)")
+                notes.append("worked out the arithmetic (simulated thinking, concept 3)")
             text = " ".join(parts)
             notes.append(f"answered from document {hits[0][0]}" + (" with citations" if cite else ""))
         elif re.search(r"only .*(document|source|context)|don.?t know|not in the", system):
@@ -301,14 +301,14 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
             notes.append("no matching document, and the system prompt says not to guess")
         else:
             text = _ungrounded(req.user, rng)
-            notes.append("no matching document: answered from 'memory' (can be wrong: concept 14)")
+            notes.append("no matching document: answered from 'memory' (can be wrong: concept 21)")
     else:
         if re.search(r"only .*(document|source|context)|don.?t know", system):
             text = "I don't have enough information to answer that."
             notes.append("no documents, and the system prompt says not to guess")
         else:
             text = _ungrounded(req.user, rng)
-            notes.append("no documents: answered from 'memory' (can be wrong: concept 14)")
+            notes.append("no documents: answered from 'memory' (can be wrong: concept 21)")
 
     if tier == 0 and len(text) > 80:                    # the tiny open model drops detail
         text = text.split(". ")[0].rstrip(".") + "."
@@ -325,7 +325,7 @@ def answer(req, model_key: str) -> tuple[str, list[str]]:
     if re.search(r"step by step|think step|show your (steps|working)", system + req.user.lower()):
         text = ("Steps: 1) Find the policy that applies. 2) Check the dates and amounts in the message. "
                 "3) Apply the policy.\nAnswer: " + text)
-        notes.append("wrote steps before the answer (concept 18)")
+        notes.append("wrote steps before the answer (concept 9)")
     if req.image and tier > 0:
         text = "From the screenshot: two payments of ₹1,200 to PowerCo on 2 Dec. " + text
         notes.append("read the image (simulated)")
@@ -358,7 +358,7 @@ def _ordinal(n: int) -> str:
 
 
 def _work_it_out(user: str, docs) -> str | None:
-    """The few sums the test set asks for: what a model that thinks before answering gets right (19)."""
+    """The few sums the test set asks for: what a model that thinks before answering gets right (3)."""
     text = " ".join(t for _, t in docs)
     kwh = re.search(r"(\d+(?:\.\d+)?)\s*kwh", user.lower())
     if kwh:
@@ -395,7 +395,7 @@ DRIFT = ["(probably)", "give or take", "as a rule of thumb", "depending on the b
 
 
 def _temperature(text: str, t: float | None, rng, model_key: str, notes: list) -> str:
-    """Higher temperature: more varied wording, and above ~1.2 the answer starts to drift (concept 5)."""
+    """Higher temperature: more varied wording, and above ~1.2 the answer starts to drift (concept 19)."""
     from . import models
     if t is None or models.get(model_key).provider == "claude":
         return text

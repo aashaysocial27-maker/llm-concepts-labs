@@ -1,6 +1,6 @@
 # Lab 1 · Choose the model · a 15-minute guide for managers
 
-**Concepts covered:** 16 Model selection · 19 Reasoning models · 20 Multimodal inputs · 21 Open vs closed · 22 Free LLM APIs
+**Concepts covered:** 1 Model selection · 3 Reasoning models · 2 Multimodal inputs · 5 Open vs closed · 4 Free LLM APIs
 **You need:** the playground link from your facilitator (or an engineer). No code, no account.
 At the top of the playground, choose **Manager view**.
 
@@ -9,7 +9,7 @@ Models from the same company differ in price by 40×, and across companies even 
 money; "use the cheapest" risks wrong answers to customers. This tab shows how to choose with evidence: the
 **smallest model that passes your own test**.
 
-## 1 · Two models, one question (4 min) · concepts 16, 19
+## 1 · Two models, one question (4 min) · concepts 1, 3
 Open **🆚 Compare A/B**, pick the experiment *Model choice: Haiku vs Opus, same prompt*, and press **Run A and B**.
 - Read the table under the answers: price per answer and per month, speed, and **thinking**: Opus writes hidden
   working before it answers. You pay for those tokens and wait for them.
@@ -19,7 +19,7 @@ Open **🆚 Compare A/B**, pick the experiment *Model choice: Haiku vs Opus, sam
 > **Takeaway:** a bigger model is slower and costs more per answer; whether it's *better for this job* is a
 > separate question.
 
-## 2 · Test, don't guess (6 min) · concept 16
+## 2 · Test, don't guess (6 min) · concept 1
 Open **🏁 Test set**. Keep *Models*, set the pass mark to 75%, and press **Run the test set**.
 - 69 PowerCo questions with known answers are asked of every model: plain ones, the same facts in customers'
   words, messy typing, Hinglish, sums, and 11 that PowerCo's articles can't answer (a good model says "I don't
@@ -35,14 +35,14 @@ Open **🏁 Test set**. Keep *Models*, set the pass mark to 75%, and press **Run
 > **Takeaway:** the pass mark is a business decision (what does a wrong answer cost us?). The model choice
 > follows from it.
 
-## 3 · A screenshot instead of words (3 min) · concept 20
+## 3 · A screenshot instead of words (3 min) · concept 2
 Back in **🆚 Compare A/B**, open *Image*, click **Use Asha's bank statement**, choose Haiku on A and the small open
 model on B, and run.
 - Haiku reads the statement; the open model can't read images at all (the notes say "the image was not sent").
 
 > **Takeaway:** "reads images" is a hard requirement you can check on the model card, before any testing.
 
-## 4 · Rent or run your own? (2 min) · concepts 21, 22
+## 4 · Rent or run your own? (2 min) · concepts 5, 4
 Pick *Open vs closed: Haiku vs the small open model*. The open model is free per answer but weaker, and someone
 must run the servers. Free tiers and trial credits are for learning; read their terms before using customer data.
 

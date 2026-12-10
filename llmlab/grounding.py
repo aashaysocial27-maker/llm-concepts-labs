@@ -1,4 +1,4 @@
-"""Lab 6 · Check the answer: hallucinations (14), grounding with IDs (15).
+"""Lab 6 · Check the answer: hallucinations (21), grounding with IDs (22).
 
     from llmlab import grounding
     grounding.check_answer(answer, documents)     # every claim: cited? supported by its source?

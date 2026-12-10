@@ -39,7 +39,7 @@ class Request:
     effort: str | None = None                         # Claude only: low | medium | high | xhigh | max
     max_tokens: int = 1500                            # Claude's thinking counts towards this
     seed: int = 0
-    cache: bool = False                               # cache the shared prompt start (concept 10)
+    cache: bool = False                               # cache the shared prompt start (concept 17)
 
     def copy(self, **changes) -> "Request":
         r = copy.deepcopy(self)
@@ -232,7 +232,7 @@ def _run_claude(req: Request, card: models.ModelCard, api_key: str, model_id: st
 
 def _cache_note(notes, req, read, wrote):
     if read:
-        notes.append(f"{read} input tokens read from the prompt cache at about a tenth of the price (concept 10)")
+        notes.append(f"{read} input tokens read from the prompt cache at about a tenth of the price (concept 17)")
     elif wrote:
         notes.append(f"{wrote} input tokens written to the prompt cache: the next request with the same start "
                      "within 5 minutes reads them cheaply")
@@ -244,10 +244,10 @@ def _thinking_note(notes, output_tokens, text, thinking_tokens=None):
     visible = tokens.estimate(text)
     if thinking_tokens:
         notes.append(f"{thinking_tokens} of the {output_tokens} output tokens were thinking you pay for but don't "
-                     "see (concept 19)")
+                     "see (concept 3)")
     elif output_tokens > 2 * visible + 20:
         notes.append(f"{output_tokens} output tokens for about {visible} visible ones: the rest is thinking you pay "
-                     "for but don't see (concept 19)")
+                     "for but don't see (concept 3)")
 
 
 def _image_data_url(path: str) -> str:
@@ -439,7 +439,7 @@ def _run_offline(req: Request, key: str, why: str | None = None) -> Result:
         thinking = int((180 if card.tier == 3 else 120) * scale)
         tout += thinking
         notes.append(f"thought before answering: about {thinking} extra output tokens you pay for but don't see "
-                     "(simulated; concept 19)")
+                     "(simulated; concept 3)")
     read, wrote = _sim_cache(req, card, tok)
     _cache_note(notes, req, read, wrote)
     first, tps = (0.0, 1000) if key == "offline" else SIM_SPEED.get(card.tier, (0.5, 100))

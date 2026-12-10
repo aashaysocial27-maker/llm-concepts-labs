@@ -1,5 +1,5 @@
-"""Lab 1 · Choose the model: model selection (16), reasoning models (19), multimodal inputs (20),
-open vs closed (21), free LLM APIs (22)."""
+"""Lab 1 · Choose the model: model selection (1), reasoning models (3), multimodal inputs (2),
+open vs closed (5), free LLM APIs (4)."""
 from nbcommon import SETUP, code, colab_badge, concept_header, concept_tag, md
 
 NAME = "01_choose_the_model"
@@ -22,10 +22,10 @@ statement as an image, and decide between renting a model and running your own.
     md("""
 | Part | You do | Concept | Time |
 |---|---|---|---|
-| A | Read the model cards; shortlist on hard requirements | 16 Model selection | 15 min |
-| B | Test the shortlist on 69 known questions; pick the cheapest that passes; an AI grader; how sure can you be? | 16 Model selection | 40 min |
-| C | Turn thinking up and down: what it costs, what it buys | 19 Reasoning models | 10 min |
-| D | Send Asha's bank statement as an image | 20 Multimodal inputs | 10 min |
+| A | Read the model cards; shortlist on hard requirements | 1 Model selection | 15 min |
+| B | Test the shortlist on 69 known questions; pick the cheapest that passes; an AI grader; how sure can you be? | 1 Model selection | 40 min |
+| C | Turn thinking up and down: what it costs, what it buys | 3 Reasoning models | 10 min |
+| D | Send Asha's bank statement as an image | 2 Multimodal inputs | 10 min |
 | E | Open vs closed, and the free ways to experiment | 21, 22 | 15 min |
 | F | The same in the playground; share it | all five | 5 min |
 
@@ -38,7 +38,7 @@ Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a h
     md(f"""
 ## Part A · Read the cards
 
-{concept_tag(16)}
+{concept_tag(1)}
 
 Every model comes with a **card**: who makes it, the price per million tokens in and out, how much it can read
 at once (context window), whether it reads images, and whether you can download the weights. Cards marked
@@ -119,14 +119,14 @@ print("PowerCo needs: reads screenshots, holds 200K tokens, output under $12 per
 print("Shortlist:", [models.get(k).label for k in candidates])
 # What: Print the shortlist by model name. Why: this is the list you'd take to your manager. Every model on it can do the job; quality decides the rest.'''),
     md("""
-> **Takeaway (16), part 1:** hard requirements remove models without any testing. Everything else is a question
+> **Takeaway (1), part 1:** hard requirements remove models without any testing. Everything else is a question
 > of *quality for the price*, and only a test answers it.
 """),
     # ---------------------------------------------------------------- B
     md(f"""
 ## Part B · Test, don't guess
 
-{concept_tag(16)}
+{concept_tag(1)}
 
 A **test set** (also called an *eval* or *golden set*) is questions with known right answers. PowerCo's has 69,
 of seven kinds, because customers don't all ask the same way:
@@ -223,13 +223,13 @@ and often different models: a small model to sort tickets, a bigger one to write
 **Better prompt or bigger model?** Lab 2 shows that a better prompt can lift a small model past a pass mark a
 bigger model needed. Re-run the test whenever you change either.
 
-> **Takeaway (16):** choose the **smallest model that passes your test**, per job. Re-test when the model, the
+> **Takeaway (1):** choose the **smallest model that passes your test**, per job. Re-test when the model, the
 > prompt or the questions change.
 """),
     md(f"""
 ### Who marks the marker? An AI grader
 
-{concept_tag(16)}
+{concept_tag(1)}
 
 The scores above come from a simple rule: an answer is correct if it contains the exact phrase, such as
 *"10 working days"*. Here are 26 answers that people marked by hand. See how often the rule agrees with them:
@@ -278,13 +278,13 @@ Now mark the test set with the judge instead of exact phrases:
           f"(marked by {rep['rows'][0]['judged_by']})")
     # What: Print both scores and who did the marking. Why: if the offline rules stood in for the judge, you need to know before you quote the number.'''),
     md("""
-> **Takeaway (16):** your test is only as good as its marking. An AI grader reads answers the way a person
+> **Takeaway (1):** your test is only as good as its marking. An AI grader reads answers the way a person
 > would; check its marks against people's before you rely on it.
 """),
     md(f"""
 ### How sure can you be?
 
-{concept_tag(16)}
+{concept_tag(1)}
 
 A score from 69 questions is an *estimate*. Ask a different 69 and it moves. Before you switch every customer
 to the cheaper model, check three things.
@@ -348,14 +348,14 @@ print(models.get(REPEAT_MODEL).label, "three runs:", ", ".join(f"{r['accuracy']:
       "| answered by", ", ".join(runs[0]["providers"]))
 # What: Print the three scores and who answered. Why: if they move by more than a few points, decide on the average, never on the best run.'''),
     md("""
-> **Takeaway (16):** a test-set score is an estimate. Report a range, check that a gap is bigger than the noise,
+> **Takeaway (1):** a test-set score is an estimate. Report a range, check that a gap is bigger than the noise,
 > read the misses by kind, and re-run before you decide.
 """),
     # ---------------------------------------------------------------- C
     md(f"""
 ## Part C · Thinking before answering
 
-{concept_tag(19)}
+{concept_tag(3)}
 
 **Reasoning models** write hidden working ("thinking") before the answer. You pay for those tokens as output
 and wait for them, but they help on problems with several steps. Claude Opus 5.5 always thinks; on other models
@@ -388,14 +388,14 @@ Read the **output tokens** column: high effort writes many more tokens than you 
 question that's pure cost; on a hard one it can be the difference between right and wrong. Try it on an easy
 question (`refund-time`) by changing the ID above.
 
-> **Takeaway (19):** thinking buys accuracy on multi-step problems with money and time. Use low effort (or a
+> **Takeaway (3):** thinking buys accuracy on multi-step problems with money and time. Use low effort (or a
 > non-reasoning model) for simple jobs, and test whether high effort actually helps yours.
 """),
     # ---------------------------------------------------------------- D
     md(f"""
 ## Part D · Send the screenshot
 
-{concept_tag(20)}
+{concept_tag(2)}
 
 Customers send screenshots. **Multimodal** models read images (and PDFs) along with the text. Here is Asha's
 bank statement:
@@ -424,13 +424,13 @@ An image is turned into tokens too: a screenshot costs roughly as much as a few 
 words, depending on its size. Send the smallest image that's still readable. A text-only model can't read it at
 all, so "reads images" is a hard requirement for this job (Part A).
 
-> **Takeaway (20):** images go in with the text, cost tokens, and need a model that reads them. Check the card.
+> **Takeaway (2):** images go in with the text, cost tokens, and need a model that reads them. Check the card.
 """),
     # ---------------------------------------------------------------- E
     md(f"""
 ## Part E · Rent or run your own?
 
-{concept_tag(21, 22)}
+{concept_tag(5, 4)}
 
 **Closed** models (Claude, GPT, Gemini, Grok) are rented through an API: no servers, the strongest models, pay
 per token, and your data goes to the provider. **Open-weight** models (Qwen, Llama, Mistral, ...) can be
@@ -483,7 +483,7 @@ Against a cheap closed model, running your own rarely pays on cost alone, and th
 engineers, the monitoring and the quality gap. Teams run open models for other reasons: data that may not leave
 the building, no dependence on one provider, or customising the model (Lab 7).
 
-### Free ways to experiment (22)
+### Free ways to experiment (4)
 """),
     code('''pd.DataFrame(choose.FREE_OPTIONS, columns=["Option", "Cost", "Catch"])
 # What: Show the free ways to try models: what each costs, and the catch. Why: free tiers are fine for learning, but their terms (training on your data, low limits) rule out customer data.'''),
@@ -491,7 +491,7 @@ the building, no dependence on one provider, or customising the model (Lab 7).
 Free tiers are for learning and prototypes. Before sending real customer messages, read the terms: some free
 tiers may use your prompts to train models, and rate limits are low.
 
-> **Takeaway (21, 22):** rent for the strongest models and no servers; run your own for control and privacy, at
+> **Takeaway (5, 4):** rent for the strongest models and no servers; run your own for control and privacy, at
 > volume, or to customise. Free options are for learning, not for customer data.
 
 ### Break it: choosing by price alone

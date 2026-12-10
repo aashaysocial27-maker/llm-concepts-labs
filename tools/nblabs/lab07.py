@@ -1,4 +1,4 @@
-"""Lab 7 · Improve & customise: quantization (25), LoRA (23), QLoRA (24), distillation (26)."""
+"""Lab 7 · Improve & customise: quantization (23), LoRA (24), QLoRA (25), distillation (26)."""
 from nbcommon import SETUP, code, colab_badge, concept_header, concept_tag, md
 
 NAME = "07_improve_and_customise"
@@ -24,9 +24,9 @@ aren't enough.
     md("""
 | Part | You do | Concept | Time |
 |---|---|---|---|
-| A | Quantize weights to 8, 4, 2 bits; see size and errors | 25 Quantization | 20 min |
-| B | Train a LoRA adapter in numpy; count what it trains | 23 LoRA | 20 min |
-| C | Size a fine-tune: full vs LoRA vs QLoRA on real GPUs | 24 QLoRA | 15 min |
+| A | Quantize weights to 8, 4, 2 bits; see size and errors | 23 Quantization | 20 min |
+| B | Train a LoRA adapter in numpy; count what it trains | 24 LoRA | 20 min |
+| C | Size a fine-tune: full vs LoRA vs QLoRA on real GPUs | 25 QLoRA | 15 min |
 | D | Distil a big model's ticket labels into a tiny free model | 26 Distillation | 20 min |
 | E | Optional: real LoRA on the open model (GPU); the playground | 23, 24 | 10 min |
 
@@ -43,7 +43,7 @@ from llmlab import customise, models, providers, keys, checks
     md(f"""
 ## Part A · Fewer bits per weight
 
-{concept_tag(25)}
+{concept_tag(23)}
 
 A model is billions of numbers (weights), usually stored in 16 bits each. **Quantization** stores each one in
 fewer bits: 8, 4, even 2. The weights are rounded to a small set of levels, with one **scale** per group of
@@ -129,14 +129,14 @@ model** before you switch.
 Closed models are quantized by their providers, out of sight; it's one reason cheaper tiers exist. With open
 models it's your choice.
 
-> **Takeaway (25):** fewer bits per weight, a smaller and often faster model, slightly less exact. 8-bit is safe;
+> **Takeaway (23):** fewer bits per weight, a smaller and often faster model, slightly less exact. 8-bit is safe;
 > test 4-bit on your own questions.
 """),
     # ---------------------------------------------------------------- B
     md(f"""
 ## Part B · LoRA: train a small add-on, not the whole model
 
-{concept_tag(23)}
+{concept_tag(24)}
 
 **Fine-tuning** keeps training a model on your examples so the behaviour is built in, not prompted. Training all
 7 billion weights needs huge GPUs. **LoRA** freezes them and, next to chosen weight matrices `W`, trains two thin
@@ -181,14 +181,14 @@ What LoRA is good for: a consistent **style and format**, a **narrow task** done
 company **vocabulary**. What it's bad for: **facts that change** (prices, policies): those belong in documents
 (Lab 6), which you can update in a minute.
 
-> **Takeaway (23):** LoRA fine-tunes by training a tiny low-rank add-on next to frozen weights: a fraction of a
+> **Takeaway (24):** LoRA fine-tunes by training a tiny low-rank add-on next to frozen weights: a fraction of a
 > percent of the numbers, the same base model, swappable adapters.
 """),
     # ---------------------------------------------------------------- C
     md(f"""
 ## Part C · QLoRA: fine-tune on one small GPU
 
-{concept_tag(24)}
+{concept_tag(25)}
 
 LoRA shrinks what you *train*, but the frozen base model still sits in GPU memory in 16 bits. **QLoRA** stores
 the frozen base in **4 bits** (Part A) and trains the LoRA add-on in higher precision on top. Memory, roughly:
@@ -229,7 +229,7 @@ pd.DataFrame(rows)   # What: Show the table. Why: QLoRA can tune a big model on 
 QLoRA is what made fine-tuning a 7B model possible on a free Colab GPU. The price: training is slower (weights
 are unpacked from 4 bits on the fly), and the result inherits a little of quantization's error.
 
-> **Takeaway (24):** QLoRA = a 4-bit frozen base + a trainable LoRA add-on. It turns "a cluster" into "one
+> **Takeaway (25):** QLoRA = a 4-bit frozen base + a trainable LoRA add-on. It turns "a cluster" into "one
 > small GPU".
 """),
     # ---------------------------------------------------------------- D

@@ -1,4 +1,4 @@
-"""Tokens: see them, count them, estimate them (concepts 1 and 13).
+"""Tokens: see them, count them, estimate them (concepts 10 and 11).
 
     from llmlab import tokens
     tok = tokens.open_tokenizer()          # the open model's real tokenizer, or the PowerCo tiny BPE

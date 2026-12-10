@@ -16,9 +16,9 @@ defences for PowerCo's support assistant, measure the result, and write the **on
 to say yes or no.
 
 > ### 🎯 Concepts used
-> All seven steps: **1** choose the model (16, 19-22) · **2** build the prompt (6-8, 18) · **3** count and price it
-> (1, 4, 12, 13) · **4** caching (10, 11) · **5** structured outputs (9) · **6** grounding, search and
-> injection (14, 15) · **7** whether to customise (23-26).
+> All seven steps: **1** choose the model (1-5) · **2** build the prompt (6-9) · **3** count and price it
+> (10-13) · **4** caching (17, 18) · **5** structured outputs (20) · **6** grounding, search and
+> injection (21, 22) · **7** whether to customise (23-26).
 
 | Step | You do | From lab | Time |
 |---|---|---|---|

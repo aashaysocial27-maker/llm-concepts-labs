@@ -1,5 +1,5 @@
-"""Lab 4 · The model reads it: transformer (2), self-attention (3), KV cache (17), prompt caching (10),
-cache-friendly order (11).
+"""Lab 4 · The model reads it: transformer (14), self-attention (15), KV cache (16), prompt caching (17),
+cache-friendly order (18).
 
     from llmlab import inside
     inside.attention(Q, K, V, causal=True)          # numpy self-attention: (output, weights)
@@ -20,7 +20,7 @@ import numpy as np
 from . import models, tokens
 
 
-# ------------------------------------------------------------------ self-attention (3)
+# ------------------------------------------------------------------ self-attention (15)
 def softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
     x = x - np.max(x, axis=axis, keepdims=True)          # subtract the max: same result, no overflow
     e = np.exp(x)
@@ -133,7 +133,7 @@ def top_links(pieces, w, i: int = -1, k: int = 5) -> list[tuple[str, float]]:
     return [(pieces[j], float(w[i, j])) for j in order]
 
 
-# ------------------------------------------------------------------ transformer + KV cache (2, 17)
+# ------------------------------------------------------------------ transformer + KV cache (14, 16)
 class TinyDecoder:
     """A tiny decoder-only transformer in numpy (random weights): embeddings, causal self-attention, an MLP, and a
     next-token head, repeated for `layers`. It generates the same tokens with or without the KV cache; the cache
@@ -213,7 +213,7 @@ def kv_cache_bytes(layers: int, kv_heads: int, head_dim: int, tokens_: int, byte
 QWEN_05B = dict(layers=24, kv_heads=2, head_dim=64)      # Qwen2.5-0.5B's published configuration
 
 
-# ------------------------------------------------------------------ prompt caching (10, 11)
+# ------------------------------------------------------------------ prompt caching (17, 18)
 STABILITY = {"never": 0, "daily": 1, "per customer": 2, "every request": 3}
 
 

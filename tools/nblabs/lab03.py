@@ -1,4 +1,4 @@
-"""Lab 3 · Count & price it: tokenization (1), token estimation (13), context windows (4), token pricing (12)."""
+"""Lab 3 · Count & price it: tokenization (10), token estimation (11), context windows (12), token pricing (13)."""
 from nbcommon import SETUP, code, colab_badge, concept_header, concept_tag, md
 
 NAME = "03_count_and_price"
@@ -20,10 +20,10 @@ and price them, for one message and for 10,000 a day.
     md("""
 | Part | You do | Concept | Time |
 |---|---|---|---|
-| A | See tokens; train your own tokenizer | 1 Tokenization | 20 min |
-| B | Estimate tokens before you send, and see where the rule breaks | 13 Token estimation | 15 min |
-| C | Check a request fits; trim a long chat to fit | 4 Context window | 15 min |
-| D | Price one answer, then a month | 12 Token pricing | 15 min |
+| A | See tokens; train your own tokenizer | 10 Tokenization | 20 min |
+| B | Estimate tokens before you send, and see where the rule breaks | 11 Token estimation | 15 min |
+| C | Check a request fits; trim a long chat to fit | 12 Context window | 15 min |
+| D | Price one answer, then a month | 13 Token pricing | 15 min |
 | E | See it in the playground; share it | all four | 10 min |
 
 Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a hint and uses a reference answer so
@@ -35,7 +35,7 @@ Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a h
     md(f"""
 ## Part A · Tokens are word pieces
 
-{concept_tag(1)}
+{concept_tag(10)}
 
 A model never sees letters or words. A **tokenizer** cuts text into pieces from a fixed **vocabulary** and turns
 each piece into a number (its ID). The model reads the numbers and writes numbers back.
@@ -111,14 +111,14 @@ A bigger vocabulary gives fewer tokens for the same text, but every token needs 
 model, so the model gets bigger. Real models choose 30,000 to 250,000 tokens. Qwen2.5 has about 151,000, trained
 on many languages, so it handles Hindi far better than a tokenizer trained on English help articles.
 
-> **Takeaway (1):** you pay per token, and the same message can be 1.3 or 10 tokens per word depending on the
+> **Takeaway (10):** you pay per token, and the same message can be 1.3 or 10 tokens per word depending on the
 > language, the content and the model's tokenizer.
 """),
     # ---------------------------------------------------------------- B
     md(f"""
 ## Part B · Estimate before you send
 
-{concept_tag(13)}
+{concept_tag(11)}
 
 You often need a token count *before* calling a model: to check a limit, to budget, to decide what to cut.
 The rule of thumb: **about 4 characters per token in English**. It is free and instant. How wrong is it?
@@ -216,12 +216,12 @@ if gpt_tok:
 else:
     print("OpenAI's tokenizer couldn't be downloaded here; in Colab it can.")
     # What: Otherwise, say why it isn't shown. Why: a missing download shouldn't stop the notebook.'''),
-    md("> **Takeaway (13):** estimate to plan, measure to decide. The 4-characters rule is English-only."),
+    md("> **Takeaway (11):** estimate to plan, measure to decide. The 4-characters rule is English-only."),
     # ---------------------------------------------------------------- C
     md(f"""
 ## Part C · Will it fit?
 
-{concept_tag(4)}
+{concept_tag(12)}
 
 The **context window** is the most tokens one request can hold: the prompt *and* the answer. Claude Opus 5.5 holds
 1,000,000; the small open model 32,768. A request that doesn't fit is refused, or (in some tools) silently cut.
@@ -289,14 +289,14 @@ print(f"{len(chat)} messages, {sum(map(tok.count, chat)):,} tokens -> kept {len(
 Dropping old turns can drop what matters: if Asha gave her account number in turn 1, it's gone. Better tools
 summarise old turns or keep pinned facts.
 
-> **Takeaway (4):** the window holds the prompt *and* the answer. Big windows are convenient, not free: every
+> **Takeaway (12):** the window holds the prompt *and* the answer. Big windows are convenient, not free: every
 > token in them is paid for, on every request.
 """),
     # ---------------------------------------------------------------- D
     md(f"""
 ## Part D · What it costs
 
-{concept_tag(12)}
+{concept_tag(13)}
 
 You pay per **million tokens**, with separate prices for input (what the model reads) and output (what it writes).
 Output costs **5×** input on every Claude model here. Claude Haiku 5.5 also charges more when the prompt is over
@@ -360,7 +360,7 @@ for label, tin, tout in [("Baseline", prompt_in, answer_out),
 Longer answers cost more than longer prompts, token for token, because output costs 5× input. And (preview of
 Lab 4) a repeated prompt start can be **cached** and read at a tenth of the price.
 
-> **Takeaway (12):** cost = tokens in × input price + tokens out × output price, times volume. Know which side
+> **Takeaway (13):** cost = tokens in × input price + tokens out × output price, times volume. Know which side
 > your money goes to before you optimise.
 """),
     # ---------------------------------------------------------------- E

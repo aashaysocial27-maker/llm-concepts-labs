@@ -1,4 +1,4 @@
-"""Lab 5 · The model writes: temperature & top-p (5), structured outputs (9).
+"""Lab 5 · The model writes: temperature & top-p (19), structured outputs (20).
 
     from llmlab import sampling
     words, logits, source = sampling.next_logits("PowerCo reverses duplicate charges within")
@@ -33,7 +33,7 @@ TICKET_SYSTEM = ("You sort PowerCo's support tickets. Reply in JSON with intent 
                  "or null).")
 
 
-# ------------------------------------------------------------------ next-token scores (5)
+# ------------------------------------------------------------------ next-token scores (19)
 class ToyLM:
     """A word-level language model counted from PowerCo's text: the next word's score is how often it followed
     the previous two words (falling back to one). Tiny, but its scores behave like a real model's logits."""
@@ -149,7 +149,7 @@ def distinct(texts) -> float:
     return len(set(texts)) / len(texts)
 
 
-# ------------------------------------------------------------------ structured outputs (9)
+# ------------------------------------------------------------------ structured outputs (20)
 def parse_json_reply(text: str):
     """Best-effort: the JSON object in a reply (strips ```json fences and any words around it); None if none."""
     t = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())

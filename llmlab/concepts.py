@@ -1,6 +1,6 @@
 """The 26 LLM concepts, the 7 labs that cover them, and how to show which ones a page covers.
 
-Numbers follow the LLM Concepts decks (Beginners, Intermediate, Advanced), so "concept 13" means the
+Numbers follow the LLM Concepts decks (Beginners, Intermediate, Advanced), so "concept 11" means the
 same thing in a slide, a notebook and the playground.
 
     from llmlab import concepts
@@ -13,56 +13,56 @@ import html
 
 # id: (name, lab, plain one-line meaning)
 CONCEPTS: dict[int, tuple[str, int, str]] = {
-    1: ("Tokenization", 3, "Models read and write tokens: word pieces, not words or letters."),
-    2: ("Transformer", 4, "The architecture: layers that read all tokens at once and predict the next one."),
-    3: ("Self-attention", 4, "Each token looks at every earlier token to decide what matters."),
-    4: ("Context window", 3, "The most tokens a model can read and write in one request."),
-    5: ("Temperature & top-p", 5, "How adventurous the choice of next token is."),
-    6: ("Prompt engineering", 2, "Clear task, context and rules in the message get better answers."),
-    7: ("System prompts", 2, "Standing instructions that apply to every message."),
+    1: ("Model selection", 1, "Pick the smallest model that passes your tests, per job."),
+    2: ("Multimodal inputs", 1, "Images (and documents) go in with the text."),
+    3: ("Reasoning models", 1, "Models that think before answering: better on hard problems, slower, costlier."),
+    4: ("Free LLM APIs", 1, "Ways to experiment without paying per token, and their limits."),
+    5: ("Open vs closed models", 1, "Rent a model through an API, or run your own copy of open weights."),
+    6: ("System prompts", 2, "Standing instructions that apply to every message."),
+    7: ("Prompt engineering", 2, "Clear task, context and rules in the message get better answers."),
     8: ("Few-shot examples", 2, "Show two or three worked examples and the model copies the pattern."),
-    9: ("Structured outputs", 5, "Ask for JSON that matches a schema, so code can read the answer."),
-    10: ("Prompt caching", 4, "Re-use the work on a repeated prompt start: cheaper and faster."),
-    11: ("Cache-friendly order", 4, "Put what never changes first, what changes last, so the cache hits."),
-    12: ("Token pricing", 3, "You pay per token in and per token out; output costs more."),
-    13: ("Token estimation", 3, "Guess tokens before you send: about 4 characters per token in English."),
-    14: ("Hallucinations", 6, "Fluent, confident and wrong: the model fills gaps with plausible text."),
-    15: ("Grounding with IDs", 6, "Give sources with IDs and require a citation for every claim."),
-    16: ("Model selection", 1, "Pick the smallest model that passes your tests, per job."),
-    17: ("KV cache", 4, "Inside one answer, the model keeps earlier tokens' work instead of redoing it."),
-    18: ("Chain of thought", 2, "Asking for steps before the answer helps on multi-step problems."),
-    19: ("Reasoning models", 1, "Models that think before answering: better on hard problems, slower, costlier."),
-    20: ("Multimodal inputs", 1, "Images (and documents) go in with the text."),
-    21: ("Open vs closed models", 1, "Rent a model through an API, or run your own copy of open weights."),
-    22: ("Free LLM APIs", 1, "Ways to experiment without paying per token, and their limits."),
-    23: ("LoRA", 7, "Fine-tune by training small add-on matrices instead of the whole model."),
-    24: ("QLoRA", 7, "LoRA on a quantized model: fine-tuning that fits one small GPU."),
-    25: ("Quantization", 7, "Store weights in fewer bits: smaller and faster, slightly less exact."),
+    9: ("Chain of thought", 2, "Asking for steps before the answer helps on multi-step problems."),
+    10: ("Tokenization", 3, "Models read and write tokens: word pieces, not words or letters."),
+    11: ("Token estimation", 3, "Guess tokens before you send: about 4 characters per token in English."),
+    12: ("Context window", 3, "The most tokens a model can read and write in one request."),
+    13: ("Token pricing", 3, "You pay per token in and per token out; output costs more."),
+    14: ("Transformer", 4, "The architecture: layers that read all tokens at once and predict the next one."),
+    15: ("Self-attention", 4, "Each token looks at every earlier token to decide what matters."),
+    16: ("KV cache", 4, "Inside one answer, the model keeps earlier tokens' work instead of redoing it."),
+    17: ("Prompt caching", 4, "Re-use the work on a repeated prompt start: cheaper and faster."),
+    18: ("Cache-friendly order", 4, "Put what never changes first, what changes last, so the cache hits."),
+    19: ("Temperature & top-p", 5, "How adventurous the choice of next token is."),
+    20: ("Structured outputs", 5, "Ask for JSON that matches a schema, so code can read the answer."),
+    21: ("Hallucinations", 6, "Fluent, confident and wrong: the model fills gaps with plausible text."),
+    22: ("Grounding with IDs", 6, "Give sources with IDs and require a citation for every claim."),
+    23: ("Quantization", 7, "Store weights in fewer bits: smaller and faster, slightly less exact."),
+    24: ("LoRA", 7, "Fine-tune by training small add-on matrices instead of the whole model."),
+    25: ("QLoRA", 7, "LoRA on a quantized model: fine-tuning that fits one small GPU."),
     26: ("Distillation", 7, "Train a small model to copy a big one on your task."),
 }
 
 # lab: (title, question it answers, concept ids in teaching order, notebook file)
 LABS: dict[int, tuple[str, str, list[int], str]] = {
     1: ("Choose the model", "Which model should answer, and can it read her screenshot?",
-        [16, 19, 20, 21, 22], "01_choose_the_model"),
-    2: ("Build the prompt", "What exactly do we tell the model?", [7, 6, 8, 18], "02_build_the_prompt"),
-    3: ("Count & price it", "How big is the request, and what does it cost?", [1, 13, 4, 12], "03_count_and_price"),
-    4: ("The model reads it", "What happens inside, and what can be re-used?", [2, 3, 17, 10, 11],
+        [1, 2, 3, 4, 5], "01_choose_the_model"),
+    2: ("Build the prompt", "What exactly do we tell the model?", [6, 7, 8, 9], "02_build_the_prompt"),
+    3: ("Count & price it", "How big is the request, and what does it cost?", [10, 11, 12, 13], "03_count_and_price"),
+    4: ("The model reads it", "What happens inside, and what can be re-used?", [14, 15, 16, 17, 18],
         "04_model_reads_it"),
-    5: ("The model writes", "How is each token chosen, and in what shape is the answer?", [5, 9],
+    5: ("The model writes", "How is each token chosen, and in what shape is the answer?", [19, 20],
         "05_model_writes"),
-    6: ("Check the answer", "Is it true, and can we prove it?", [14, 15], "06_check_the_answer"),
-    7: ("Improve & customise", "How do we make it cheaper, faster and more on-brand?", [25, 23, 24, 26],
+    6: ("Check the answer", "Is it true, and can we prove it?", [21, 22], "06_check_the_answer"),
+    7: ("Improve & customise", "How do we make it cheaper, faster and more on-brand?", [23, 24, 25, 26],
         "07_improve_and_customise"),
 }
 
 # The five chains from the decks: concepts that only make sense together.
 CHAINS = {
-    "Cost": [1, 13, 12, 10, 11],
-    "Memory": [2, 3, 17, 4, 10],
-    "Control": [7, 6, 8, 18, 9, 5],
-    "Truth": [5, 14, 15, 19],
-    "Customise": [21, 23, 25, 24, 26],
+    "Cost": [10, 11, 13, 17, 18],
+    "Memory": [14, 15, 16, 12, 17],
+    "Control": [6, 7, 8, 9, 20, 19],
+    "Truth": [19, 21, 22, 3],
+    "Customise": [5, 24, 23, 25, 26],
 }
 
 LAB_COLOURS = {1: "#2563eb", 2: "#7c3aed", 3: "#0891b2", 4: "#059669", 5: "#d97706", 6: "#dc2626",

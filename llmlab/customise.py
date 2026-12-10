@@ -1,4 +1,4 @@
-"""Lab 7 · Improve & customise: quantization (25), LoRA (23), QLoRA (24), distillation (26).
+"""Lab 7 · Improve & customise: quantization (23), LoRA (24), QLoRA (25), distillation (26).
 
     from llmlab import customise
     q, scale = customise.quantize(w, bits=4)              # store weights in fewer bits
@@ -18,7 +18,7 @@ import numpy as np
 from . import models
 
 
-# ------------------------------------------------------------------ quantization (25)
+# ------------------------------------------------------------------ quantization (23)
 def quantize(w: np.ndarray, bits: int, group_size: int | None = None):
     """Symmetric quantization: integers in [-(2^(bits-1)-1), 2^(bits-1)-1] and one scale per group of weights
     (per tensor if group_size is None). Returns (q, scales)."""
@@ -76,7 +76,7 @@ def open_model_layer():
         return None
 
 
-# ------------------------------------------------------------------ LoRA and QLoRA (23, 24)
+# ------------------------------------------------------------------ LoRA and QLoRA (24, 25)
 def lora_params(d_in: int, d_out: int, r: int) -> int:
     """LoRA trains A (r x d_in) and B (d_out x r) instead of the d_out x d_in matrix."""
     return r * (d_in + d_out)

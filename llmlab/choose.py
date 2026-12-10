@@ -1,5 +1,5 @@
-"""Lab 1 · Choose the model: model selection (16), reasoning models (19), multimodal inputs (20),
-open vs closed (21) and free LLM APIs (22).
+"""Lab 1 · Choose the model: model selection (1), reasoning models (3), multimodal inputs (2),
+open vs closed (5) and free LLM APIs (4).
 
     from llmlab import choose
     choose.shortlist(needs_images=True, min_context=200_000, max_price_out=15)
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import models
 
-# Concept 22: ways to try models without paying per token. Terms change: check each before relying on it.
+# Concept 4: ways to try models without paying per token. Terms change: check each before relying on it.
 FREE_OPTIONS = [
     ("Offline demo (this repo)", "Free, no key, no network", "Not a model: shows the direction of effects only"),
     ("Small open model on Colab's free GPU", "Free while Colab gives you a GPU",
@@ -47,7 +47,7 @@ def shortlist(needs_images: bool = False, min_context: int = 0, max_price_out: f
 
 
 def cheapest_that_passes(reports: list[dict], pass_mark: float) -> str | None:
-    """Concept 16: of the models whose test-set accuracy reaches the pass mark, the cheapest per answer."""
+    """Concept 1: of the models whose test-set accuracy reaches the pass mark, the cheapest per answer."""
     passing = [r for r in reports if r["accuracy"] >= pass_mark]
     if not passing:
         return None
@@ -56,7 +56,7 @@ def cheapest_that_passes(reports: list[dict], pass_mark: float) -> str | None:
 
 def breakeven_requests_per_day(api_cost_per_request: float, gpu_cost_per_hour: float,
                                hours_per_day: float = 24) -> float:
-    """Concept 21: requests a day above which renting a GPU for an open model costs less than an API.
+    """Concept 5: requests a day above which renting a GPU for an open model costs less than an API.
 
     Ignores the people who run it, and assumes the open model is good enough: both are big assumptions.
     """

@@ -1,4 +1,4 @@
-"""Lab 2 · Build the prompt: system prompts (7), prompt engineering (6), few-shot examples (8), chain of thought (18)."""
+"""Lab 2 · Build the prompt: system prompts (6), prompt engineering (7), few-shot examples (8), chain of thought (9)."""
 from nbcommon import SETUP, code, colab_badge, concept_header, concept_tag, md
 
 NAME = "02_build_the_prompt"
@@ -20,10 +20,10 @@ and checked for what each change breaks.
     md("""
 | Part | You do | Concept | Time |
 |---|---|---|---|
-| A | Write a system prompt from a role and rules | 7 System prompts | 15 min |
-| B | Measure each prompt change on the test set; find regressions | 6 Prompt engineering | 20 min |
+| A | Write a system prompt from a role and rules | 6 System prompts | 15 min |
+| B | Measure each prompt change on the test set; find regressions | 7 Prompt engineering | 20 min |
 | C | Teach a format with examples; choose examples per message | 8 Few-shot examples | 20 min |
-| D | Ask for steps before the answer | 18 Chain of thought | 10 min |
+| D | Ask for steps before the answer | 9 Chain of thought | 10 min |
 | E | The same in the playground | all four | 10 min |
 
 Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a hint and uses a reference answer so
@@ -45,7 +45,7 @@ keys.need(MODEL)
     md(f"""
 ## Part A · Standing instructions
 
-{concept_tag(7)}
+{concept_tag(6)}
 
 A **system prompt** is sent with every message: who the assistant is, how it writes, what it may and may not
 do. The customer never sees it. Same question, three system prompts:
@@ -88,14 +88,14 @@ mine = build_system_prompt(prompts.ROLE, prompts.RULES[:2], prompts.RULES[2])
 # What: Build a prompt from PowerCo's role, its first two rules and the third as the fallback. Why: this is the kind of prompt a team would write, review and keep in version control.
 print(mine)   # What: Print it. Why: read it as the model will: is every rule clear and checkable?'''),
     md("""
-> **Takeaway (7):** the system prompt is the assistant's job description. Keep it short, specific and
+> **Takeaway (6):** the system prompt is the assistant's job description. Keep it short, specific and
 > checkable, and keep it in version control like code.
 """),
     # ---------------------------------------------------------------- B
     md(f"""
 ## Part B · One change at a time, measured
 
-{concept_tag(6)}
+{concept_tag(7)}
 
 **Prompt engineering** is mostly being clear: say the task, give the context, state the rules, show the format.
 The only way to know a change helped is to test it. Here are five versions; each changes one thing:
@@ -170,7 +170,7 @@ print("Broke:", regressions(full, broken))
 Without the fallback, the model answers questions it has no source for (Lab 6 calls this a *hallucination*).
 Rules that seem obvious to you are not obvious to a model.
 
-> **Takeaway (6):** clear task + context + rules + format. Change one thing, test, and check what broke.
+> **Takeaway (7):** clear task + context + rules + format. Change one thing, test, and check what broke.
 """),
     # ---------------------------------------------------------------- C
     md(f"""
@@ -260,10 +260,10 @@ mistakes and quirks. Use a few good, varied ones.
     md(f"""
 ## Part D · Steps before the answer
 
-{concept_tag(18)}
+{concept_tag(9)}
 
 **Chain of thought:** ask the model to work through the steps before answering. It helps on questions with
-several facts or a calculation, and costs more output tokens. Reasoning models (Lab 1, concept 19) do this
+several facts or a calculation, and costs more output tokens. Reasoning models (Lab 1, concept 3) do this
 on their own, in hidden thinking.
 """),
     code('''multi = ("I paid ₹1,200 twice on 2 Dec and once more on 3 Dec by mistake. It's now 6 Dec. "
@@ -291,7 +291,7 @@ print(f"Cost per answer: {models.usd(ladder[-2]['cost_per_answer'])} -> {models.
 The steps show up in the answer. For customers, ask the model to put its working in a separate part you strip
 before sending, or use a reasoning model and keep the thinking hidden.
 
-> **Takeaway (18):** steps first helps on multi-step questions, at the price of more output tokens. Test whether
+> **Takeaway (9):** steps first helps on multi-step questions, at the price of more output tokens. Test whether
 > your questions need it.
 
 ### Compare with Lab 1

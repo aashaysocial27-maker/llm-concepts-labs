@@ -5,7 +5,7 @@
     search.recall_table(["keyword", "letters", "toy meaning"], k=3)
     search.recall_table(["keyword", "embeddings: OpenAI"], k=3, session=...)   # with a key
 
-Grounding (concept 15) only works if the right document is sent. Lab 1's `evals.retrieve` counts shared words,
+Grounding (concept 22) only works if the right document is sent. Lab 1's `evals.retrieve` counts shared words,
 which fails when the customer uses different words from the article ("lights went out" vs "power cut").
 An **embedding** turns a text into a list of numbers so that texts with similar meaning get similar numbers;
 search then picks the passages whose numbers are closest to the question's.

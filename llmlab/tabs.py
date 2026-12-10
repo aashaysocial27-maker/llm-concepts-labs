@@ -79,7 +79,7 @@ def testset_view(what, picked, version, custom_system, effort, pass_mark, per_da
 
 def build_testset_tab(gr, view, session):
     with gr.Tab("🏁 Test set"):
-        gr.HTML(concepts.banner(1, [16, 19], where="this tab") + concepts.banner(2, where="this tab"))
+        gr.HTML(concepts.banner(1, [1, 3], where="this tab") + concepts.banner(2, where="this tab"))
         gr.Markdown(f"Run all **{len(evals.GOLDEN)} PowerCo questions with known answers** "
                     f"({sum(not g['answerable'] for g in evals.GOLDEN)} that the articles *don't* answer: a good "
                     "model says it doesn't know). Compare **models** on one prompt (Lab 1), or **prompt versions** "
@@ -97,7 +97,7 @@ def build_testset_tab(gr, view, session):
             version = gr.Dropdown(list(prompts.VERSIONS) + ["Your own (below)"], value="v2 · Rules",
                                   label="Prompt (for Models)")
             effort = gr.Dropdown(["default", "low", "medium", "high", "max"], value="default",
-                                 label="Effort / thinking (concept 19)")
+                                 label="Effort / thinking (concept 3)")
             grader = gr.Dropdown([EXACT] + [c for c in models.choices() if c[1] not in ("offline", "open")],
                                  value=EXACT, label="Marked by (an AI grader adds one call per answer)")
         custom = gr.Textbox(presets.POWERCO_SYSTEM, lines=4, label="Your own system prompt (choose 'Your own')")
@@ -158,7 +158,7 @@ def build_inside_tab(gr, view, session):
     from . import inside
     with gr.Tab("🧠 Inside & caching"):
         gr.HTML(concepts.banner(4, where="this tab"))
-        gr.Markdown("### Self-attention (concepts 2, 3): which earlier words does each word look at?")
+        gr.Markdown("### Self-attention (concepts 14, 15): which earlier words does each word look at?")
         att_text = gr.Textbox(presets.ASHA, lines=2, label="Text (load the open model in a notebook to see its real "
                                                            "attention; otherwise a toy learned from PowerCo's articles)")
         att_btn = gr.Button("Show attention")
@@ -166,7 +166,7 @@ def build_inside_tab(gr, view, session):
         att_html = gr.HTML()
         att_btn.click(attention_view, att_text, [att_html, att_links])
 
-        gr.Markdown("### KV cache (concept 17): work and memory while writing an answer")
+        gr.Markdown("### KV cache (concept 16): work and memory while writing an answer")
         with gr.Row():
             kp = gr.Slider(10, 200_000, 2_000, step=10, label="Prompt tokens")
             kn = gr.Slider(1, 8_000, 200, step=1, label="Answer tokens")
@@ -175,7 +175,7 @@ def build_inside_tab(gr, view, session):
         for c in (kp, kn, kc):
             c.change(kv_view, [kp, kn, kc], kv_md, show_progress="hidden")
 
-        gr.Markdown("### Prompt caching (concepts 10, 11): same start, a tenth of the price, if the order is right")
+        gr.Markdown("### Prompt caching (concepts 17, 18): same start, a tenth of the price, if the order is right")
         gr.Markdown(" → ".join(f"**{n}** ({c})" for n, _, c in inside.powerco_blocks()) +
                     "  ·  that's the first draft's order. The simulation compares it with the cache-friendly order and "
                     "with a 'personalised' system prompt.")
@@ -239,7 +239,7 @@ def build_next_tab(gr, view, session):
     from . import sampling
     with gr.Tab("🎲 Next token & JSON"):
         gr.HTML(concepts.banner(5, where="this tab"))
-        gr.Markdown("### Temperature and top-p (concept 5): how the next token is picked")
+        gr.Markdown("### Temperature and top-p (concept 19): how the next token is picked")
         nt_text = gr.Textbox("Your bill is", label="Text so far (the open model's real scores when it's loaded in a "
                                                    "notebook; otherwise a toy counted from PowerCo's articles)")
         with gr.Row():
@@ -254,7 +254,7 @@ def build_next_tab(gr, view, session):
         for c in (tw_prompt, nt_t, nt_p):
             c.change(toy_write_view, [tw_prompt, nt_t, nt_p], tw_md, show_progress="hidden")
 
-        gr.Markdown("### Structured outputs (concept 9): JSON your code can read")
+        gr.Markdown("### Structured outputs (concept 20): JSON your code can read")
         gr.Markdown("Sort PowerCo's tickets into `intent`, `urgency`, `needs_human`, `account_id`: once asked in "
                     "words, once cleaned up by code, once with the schema sent to the model.")
         with gr.Accordion("The schema", open=False):
@@ -460,11 +460,11 @@ def distill_view(teacher, n, session=None):
 def build_customise_tab(gr, view, session):
     with gr.Tab("🛠️ Customise"):
         gr.HTML(concepts.banner(7, where="this tab"))
-        gr.Markdown("### Will it fit? Running and fine-tuning (concepts 25, 23, 24)")
+        gr.Markdown("### Will it fit? Running and fine-tuning (concepts 23, 24, 25)")
         with gr.Row():
             pb = gr.Slider(0.5, 405, 7, step=0.5, label="Model size (billions of weights)")
-            bits = gr.Radio([16, 8, 4], value=16, label="Bits per weight to run it (concept 25)")
-            rank = gr.Slider(1, 128, 16, step=1, label="LoRA rank r (concept 23)")
+            bits = gr.Radio([16, 8, 4], value=16, label="Bits per weight to run it (concept 23)")
+            rank = gr.Slider(1, 128, 16, step=1, label="LoRA rank r (concept 24)")
             targets = gr.CheckboxGroup(["q", "k", "v", "o", "gate", "up", "down"], value=["q", "v"],
                                        label="Matrices LoRA trains")
         size_md = gr.Markdown()
@@ -472,7 +472,7 @@ def build_customise_tab(gr, view, session):
         for c in (pb, bits, rank, targets):
             c.change(size_view, [pb, bits, rank, targets], [size_md, size_df], show_progress="hidden")
 
-        gr.Markdown("### Quantization error (concept 25)")
+        gr.Markdown("### Quantization error (concept 23)")
         with gr.Row():
             qb = gr.Slider(2, 8, 4, step=1, label="Bits")
             qg = gr.Radio(["whole matrix", "32", "64", "128"], value="64", label="One scale per")

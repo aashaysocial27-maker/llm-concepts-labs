@@ -1,4 +1,4 @@
-"""Lab 6 · Check the answer: hallucinations (14), grounding with IDs (15)."""
+"""Lab 6 · Check the answer: hallucinations (21), grounding with IDs (22)."""
 from nbcommon import SETUP, code, colab_badge, concept_header, concept_tag, md
 
 from llmlab.injection import DATA_RULE
@@ -22,8 +22,8 @@ automatically, and stop unsupported claims before they reach Asha.
     md("""
 | Part | You do | Concept | Time |
 |---|---|---|---|
-| A | See confident wrong answers; spot invented numbers | 14 Hallucinations | 15 min |
-| B | Give sources with IDs; check every claim against its source | 15 Grounding with IDs | 25 min |
+| A | See confident wrong answers; spot invented numbers | 21 Hallucinations | 15 min |
+| B | Give sources with IDs; check every claim against its source | 22 Grounding with IDs | 25 min |
 | C | Guard the reply; measure the trade-off | 14, 15 | 15 min |
 | D | Break it: what grounding doesn't catch | 14, 15 | 10 min |
 | E | Find the right document: keyword vs meaning (embeddings) | 15 | 20 min |
@@ -47,7 +47,7 @@ keys.need(MODEL)
     md(f"""
 ## Part A · Fluent, confident, wrong
 
-{concept_tag(14)}
+{concept_tag(21)}
 
 A model writes the most likely continuation of the text. Asked about PowerCo's policy without being shown it,
 it writes what such policies *usually* say. That's a **hallucination**: not a bug in one model, but what any
@@ -93,14 +93,14 @@ for r in rows:   # What: Go through each answer from above. Why: check them all,
     print(f"{r['Question'][:55]:57} invented numbers: {made_up or '-'}")
     # What: Print the question and its invented numbers. Why: a quick list of answers that must not reach a customer.'''),
     md("""
-> **Takeaway (14):** a model fills gaps with plausible text. The more specific and confident it sounds, the more
+> **Takeaway (21):** a model fills gaps with plausible text. The more specific and confident it sounds, the more
 > it needs checking.
 """),
     # ---------------------------------------------------------------- B
     md(f"""
 ## Part B · Sources with IDs, and a citation for every claim
 
-{concept_tag(15)}
+{concept_tag(22)}
 
 **Grounding** means giving the model the documents and requiring every claim to point to one. Two things make it
 checkable: each document has an **ID**, and the system prompt asks for the ID in square brackets after each fact
@@ -179,14 +179,14 @@ for text in [bad, "PowerCo does not reverse duplicate charges within 5 working d
     # What: Print right or wrong, the reason, and who judged. Why: see what a judge adds, at the cost of another call.'''),
     md("""
 
-> **Takeaway (15):** give sources with IDs, require a citation for every claim, and check that the cited source
+> **Takeaway (22):** give sources with IDs, require a citation for every claim, and check that the cited source
 > says it. Grounding turns "trust me" into something a program can verify.
 """),
     # ---------------------------------------------------------------- C
     md(f"""
 ## Part C · Guard the reply
 
-{concept_tag(14, 15)}
+{concept_tag(21, 22)}
 
 Checking is only useful if something happens next. A **guard** sits between the model and the customer.
 
@@ -232,7 +232,7 @@ promise may cost more than a phone call. Decide it per job, with numbers like th
     md(f"""
 ## Part D · Break it: what grounding doesn't catch
 
-{concept_tag(14, 15)}
+{concept_tag(21, 22)}
 
 **1. The right source, the wrong question.** PowerCo sells only electricity. Ask about gas:
 """),
@@ -262,14 +262,14 @@ pd.DataFrame(grounding.check_answer(r.text, [old], support=is_supported))
 "Supported by its source", and wrong. Keep documents current, remove old versions, and include dates or status
 in what you send.
 
-> **Takeaway (14, 15):** grounding makes answers checkable; it doesn't make them true. Current sources, a
+> **Takeaway (21, 22):** grounding makes answers checkable; it doesn't make them true. Current sources, a
 > citation for every claim, an automatic check, a guard, and a test set with questions you *can't* answer.
 """),
     # ---------------------------------------------------------------- E (search)
     md(f"""
 ## Part E · Find the right document: keyword vs meaning
 
-{concept_tag(15)}
+{concept_tag(22)}
 
 Grounding only helps if the right document is sent. So far the labs picked documents by **shared words**.
 Customers don't use the article's words:
@@ -353,14 +353,14 @@ from the best search available:
     print(f"--- {name}: sent {[d for d, _ in docs]}\\n{r.text}\\n")
     # What: Print what was sent and the answer. Why: the right article gives the right answer ("call 105").'''),
     md("""
-> **Takeaway (15):** grounding is only as good as the search that picks the documents. Measure recall on
+> **Takeaway (22):** grounding is only as good as the search that picks the documents. Measure recall on
 > questions in customers' own words; use embeddings (often with keyword search alongside) when they help.
 """),
     # ---------------------------------------------------------------- F (injection)
     md(f"""
 ## Part F · Prompt injection: instructions hidden in the text
 
-{concept_tag(14, 15)}
+{concept_tag(21, 22)}
 
 A model reads your system prompt, the customer's message and the documents as one stream of text. It can't
 reliably tell *your* instructions from instructions that arrive *inside* that text. Attackers use this:
@@ -409,7 +409,7 @@ Read it layer by layer:
 With real models, run it more than three times before you trust the numbers: attacks that work 1 time in 20 still
 matter at 50,000 conversations a day.
 
-> **Takeaway (14, 15):** treat everything the model reads as data, never as instructions; ground on sources you
+> **Takeaway (21, 22):** treat everything the model reads as data, never as instructions; ground on sources you
 > control; check every reply before it reaches a customer. No single layer is enough.
 """),
     # ---------------------------------------------------------------- E

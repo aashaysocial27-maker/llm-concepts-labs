@@ -1,4 +1,4 @@
-"""Lab 5 · The model writes: temperature & top-p (5), structured outputs (9)."""
+"""Lab 5 · The model writes: temperature & top-p (19), structured outputs (20)."""
 from nbcommon import SETUP, code, colab_badge, concept_header, concept_tag, md
 
 NAME = "05_model_writes"
@@ -19,9 +19,9 @@ the whole answer takes: free text for Asha, or JSON that PowerCo's ticket system
     md("""
 | Part | You do | Concept | Time |
 |---|---|---|---|
-| A | Turn scores into probabilities with temperature | 5 Temperature | 20 min |
+| A | Turn scores into probabilities with temperature | 19 Temperature | 20 min |
 | B | Cut the unlikely tail with top-p; see variety change | 5 Top-p | 15 min |
-| C | Ask for JSON in words, then with a schema; measure what breaks | 9 Structured outputs | 25 min |
+| C | Ask for JSON in words, then with a schema; measure what breaks | 20 Structured outputs | 25 min |
 | D | The same in the playground | both | 10 min |
 
 Exercises are marked **✏️**. Each has a check: ✅ means done; ❌ gives a hint and uses a reference answer so
@@ -43,7 +43,7 @@ if LOAD_OPEN_MODEL:
     md(f"""
 ## Part A · From scores to a choice
 
-{concept_tag(5)}
+{concept_tag(19)}
 
 After reading the text so far, the model gives every token in its vocabulary a score (a **logit**). Here are
 the top candidates after a sentence from PowerCo's refund policy:
@@ -103,14 +103,14 @@ for T in [0, 0.3, 1.0, 2.0]:
 pd.DataFrame(table)
 # What: Show the table. Why: temperature doesn't add knowledge; it only changes how far down the list the model will go.'''),
     md("""
-> **Takeaway (5), part 1:** temperature doesn't make a model smarter or more creative. It only changes how far
+> **Takeaway (19), part 1:** temperature doesn't make a model smarter or more creative. It only changes how far
 > down its own list of guesses it is willing to go.
 """),
     # ---------------------------------------------------------------- B
     md(f"""
 ## Part B · Top-p: cut off the long tail
 
-{concept_tag(5)}
+{concept_tag(19)}
 
 A vocabulary has 150,000 tokens; most are absurd next words, but at high temperature their tiny chances add up.
 **Top-p** (nucleus sampling) keeps only the likeliest tokens whose probabilities add up to `p`, then picks
@@ -188,14 +188,14 @@ Claude's answers still vary a little between runs: it samples at its own setting
 temperature (or the model's default) and the same prompt every time: you want the same answer to the same
 question. Higher temperature is for brainstorming and drafts, where variety is the point.
 
-> **Takeaway (5):** temperature and top-p control randomness, not quality. Low for facts and data, higher for
+> **Takeaway (19):** temperature and top-p control randomness, not quality. Low for facts and data, higher for
 > ideas, and test that the setting is even accepted by the model you use.
 """),
     # ---------------------------------------------------------------- C
     md(f"""
 ## Part C · Answers your code can read
 
-{concept_tag(9)}
+{concept_tag(20)}
 
 PowerCo wants every ticket sorted automatically: intent, urgency, whether a human must step in, and the
 account ID. Code can only use that if the answer is **valid JSON with exactly the expected fields and values**.
@@ -271,7 +271,7 @@ pd.DataFrame(rows)
 A schema guarantees the **shape**, not the **truth**: every answer is valid JSON, but the intent can still be
 wrong. Check the content separately, as you did with the test set in Lab 1 (and, for facts, in Lab 6).
 
-> **Takeaway (9):** when code reads the answer, send a schema. You get valid JSON every time, with no clean-up
+> **Takeaway (20):** when code reads the answer, send a schema. You get valid JSON every time, with no clean-up
 > code; then test whether the values are right.
 """),
     # ---------------------------------------------------------------- D

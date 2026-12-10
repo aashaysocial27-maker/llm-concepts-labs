@@ -1,6 +1,6 @@
 # Lab 7 · Improve & customise · a 15-minute guide for managers
 
-**Concepts covered:** 25 Quantization · 23 LoRA · 24 QLoRA · 26 Distillation
+**Concepts covered:** 23 Quantization · 24 LoRA · 25 QLoRA · 26 Distillation
 **You need:** the playground link from your facilitator (or an engineer). No code, no account.
 Open the **🛠️ Customise** tab, in **Manager view**.
 
@@ -9,7 +9,7 @@ Once an assistant works, the next asks are cheaper, faster, private, and on-bran
 such conversation. You don't need to run them, but you should know what each buys, what it costs, and what it
 can't do. Prompting (Lab 2) and grounding (Lab 6) are cheaper to change; customise when they're not enough.
 
-## 1 · Will it fit? (5 min) · concepts 25, 23, 24
+## 1 · Will it fit? (5 min) · concepts 23, 24, 25
 Move **Model size** to 7, then 70.
 - **Bits per weight** (quantization): storing each number in 8 or 4 bits instead of 16 halves or quarters the memory,
   so a smaller, cheaper server can run it.
@@ -18,7 +18,7 @@ Move **Model size** to 7, then 70.
 
 > **Takeaway:** fine-tuning is now affordable. The question is whether you should.
 
-## 2 · What fewer bits cost (3 min) · concept 25
+## 2 · What fewer bits cost (3 min) · concept 23
 Under *Quantization error*, move **Bits** from 8 down to 2. 8-bit is nearly exact; below 4, quality falls fast.
 
 > **Takeaway:** ask "did we re-run our test set on the smaller version?" before any switch.

@@ -95,5 +95,5 @@ def concept_header(lab: int) -> tuple:
 
 
 def concept_tag(*ids: int) -> str:
-    """A short tag for a part's heading, e.g. '🏷️ Concept 1 · Tokenization'."""
+    """A short tag for a part's heading, e.g. '🏷️ Concept 10 · Tokenization'."""
     return "🏷️ " + " · ".join(f"Concept {i}: {concepts.CONCEPTS[i][0]}" for i in ids)

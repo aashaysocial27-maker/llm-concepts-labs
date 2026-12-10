@@ -194,7 +194,7 @@ def token_view(text, repeat, choice, vocab, out_tokens, per_day, picked, view, s
     rows = [("Characters", f"{len(full):,}", ""), ("Words", f"{words:,}", ""),
             (f"Tokens: {tok.name}", f"{n:,}",
              f"{n / max(words, 1):.2f} tokens per word"),
-            ("Estimate: characters ÷ 4 (concept 13)", f"{est:,}",
+            ("Estimate: characters ÷ 4 (concept 11)", f"{est:,}",
              f"{(est - n) / max(n, 1):+.0%} vs the tokenizer above")]
     for k, c in exact.items():
         card = models.get(k)
@@ -292,7 +292,7 @@ def build_ui():
                 with gr.Row():
                     add_doc = gr.Dropdown(list(presets.ARTICLES), label="Add a PowerCo article", scale=3)
                     clear_docs = gr.Button("Remove all documents", scale=1)
-            with gr.Accordion("Image (concept 20): attach a screenshot to the message (shared)", open=False):
+            with gr.Accordion("Image (concept 2): attach a screenshot to the message (shared)", open=False):
                 with gr.Row():
                     image = gr.Image(type="filepath", label="Image sent with the message", height=220, scale=3)
                     asha_img = gr.Button("Use Asha's bank statement", scale=1)
@@ -303,13 +303,13 @@ def build_ui():
                         gr.Markdown(f"### {name}")
                         m = gr.Dropdown(models.choices(), label=f"Model {name}")
                         mw = gr.Markdown(visible=False)
-                        sp = gr.Textbox(label="System prompt (concept 7)", lines=4)
+                        sp = gr.Textbox(label="System prompt (concept 6)", lines=4)
                         ex = gr.Textbox(label="Few-shot examples (concept 8): 'User:' / 'Assistant:' pairs", lines=3)
                         with gr.Accordion("Engineer settings", open=False, visible=True) as acc:
-                            sch = gr.Textbox(label="JSON schema (concept 9): leave empty for free text", lines=3)
+                            sch = gr.Textbox(label="JSON schema (concept 20): leave empty for free text", lines=3)
                             with gr.Row():
                                 ut = gr.Checkbox(label="Send temperature (open model only)")
-                                t = gr.Slider(0, 2, 0.7, step=0.1, label="Temperature (concept 5)")
+                                t = gr.Slider(0, 2, 0.7, step=0.1, label="Temperature (concept 19)")
                             eff = gr.Dropdown(EFFORTS, value="default", label="Effort (Claude: how much it thinks)")
                             mt = gr.Slider(64, 4000, 1500, step=64, label="Max tokens")
                         sides.append(dict(model=m, system=sp, examples=ex, schema=sch, use_t=ut, temp=t, effort=eff,
@@ -389,7 +389,7 @@ def build_ui():
                 vocab = gr.Slider(260, 5000, 500, step=20, label="Vocabulary size (train your own)", scale=2)
             pieces = gr.HTML()
             counts = gr.Dataframe(label="Counting tokens: real counts and the estimate", wrap=True)
-            gr.Markdown("### What it costs, and whether it fits (concepts 12 and 4)")
+            gr.Markdown("### What it costs, and whether it fits (concepts 13 and 12)")
             with gr.Row():
                 out_tokens = gr.Slider(0, 8000, 200, step=50, label="Answer length (output tokens)")
                 per_day_t = gr.Number(1000, label="Requests per day", precision=0)

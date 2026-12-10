@@ -1,6 +1,6 @@
 # Lab 2 · Build the prompt · a 15-minute guide for managers
 
-**Concepts covered:** 7 System prompts · 6 Prompt engineering · 8 Few-shot examples · 18 Chain of thought
+**Concepts covered:** 6 System prompts · 7 Prompt engineering · 8 Few-shot examples · 9 Chain of thought
 **You need:** the playground link from your facilitator (or an engineer). No code, no account.
 At the top of the playground, choose **Manager view**.
 
@@ -9,7 +9,7 @@ The instructions given to a model (the **prompt**) are product decisions written
 may say, what to do when unsure. A better prompt is often cheaper than a bigger model. This tab shows each change
 measured, like any other product change.
 
-## 1 · Standing instructions (4 min) · concepts 7, 6
+## 1 · Standing instructions (4 min) · concepts 6, 7
 Open **🆚 Compare A/B** and pick *System prompt: none vs PowerCo's rules*. Run it.
 - The **system prompt** is sent with every message; the customer never sees it.
 - Side B has rules: be brief, answer only from the documents, cite sources, say "I don't know" when unsure.
@@ -23,11 +23,11 @@ greeting, the sign-off and the citation style without a single rule about them.
 
 > **Takeaway:** two or three good examples teach a format faster than paragraphs of instructions.
 
-## 3 · Steps before the answer (3 min) · concept 18
+## 3 · Steps before the answer (3 min) · concept 9
 Pick *Chain of thought: direct vs step by step*. Side B is asked to think step by step. It writes more (and costs
 more), and on multi-step questions it is more often right.
 
-## 4 · Measure every change (5 min) · concepts 6, 7, 8, 18
+## 4 · Measure every change (5 min) · concepts 7, 6, 8, 9
 Open **🏁 Test set**, choose **Prompt versions**, tick Claude Haiku first, and run.
 - Five versions, each one change: nothing → a role → rules → examples → steps. Read how *Correct*, *Says "I
   don't know" when it should* and *Cites sources* move.
